@@ -7,8 +7,8 @@ functions connect, and answers questions like **"what breaks if I change
 this?"**: for you in the terminal, and for AI coding agents over MCP. The core
 is static analysis in Rust, so it is fast and needs no API key.
 
-> **Status: early skeleton.** `kernel scan` finds source files. Parsing, the
-> import graph and `impact` are next. See the [roadmap](#roadmap).
+> **Status: early.** `kernel scan` parses every file, resolves its imports and
+> saves the graph to SQLite. `impact` is next. See the [roadmap](#roadmap).
 
 ## Try it
 
@@ -16,20 +16,30 @@ is static analysis in Rust, so it is fast and needs no API key.
 cargo run -- scan                          # scan the current folder
 cargo run -- scan --root path/to/project   # scan another project
 cargo run -- scan --json                   # machine-readable output
+cargo run -- scan --index /tmp/k.db        # keep the index somewhere else
 cargo run -- --help                        # all commands
+```
+
+```
+Scanned tests/fixtures/dynamic in 6 ms
+  3 source files: 3 TypeScript, 0 JavaScript (0 tests)
+  1 import: 1 to project files, 0 to packages
+  1 place Kernel could not follow:
+    src/plugins/loader.ts:2  dynamic import with a non-literal path
+  Index saved to tests/fixtures/dynamic/.kernel/index.db
 ```
 
 ## Commands
 
 | Command | What it does | Status |
 |---|---|---|
-| `kernel scan` | Index the project | Finds source files |
+| `kernel scan` | Parse every file, resolve imports, save the graph | Works |
 | `kernel impact [file\|file#symbol]` | What a change affects; your git diff if no target | Phase 2 |
 | `kernel find <name>` | Where a symbol is defined and used | Phase 3 |
 | `kernel tests [target]` | Which tests cover a change | Phase 3 |
 | `kernel mcp` | Serve the same answers to AI agents | Phase 4 |
 
-`--root <dir>` and `--json` work with every command.
+`--root <dir>`, `--json` and `--index <file>` work with every command.
 
 ## How it works
 
@@ -46,7 +56,7 @@ type checker (`tsgo`), but only for the few files the graph points to.
 ## Roadmap
 
 - [x] **Phase 0**: CLI skeleton, file walking, fixture repos, CI
-- [ ] **Phase 1**: parse, resolve imports, save the graph to SQLite
+- [x] **Phase 1**: parse, resolve imports, save the graph to SQLite
 - [ ] **Phase 2**: `kernel impact <file>`, git diff, `--json`
 - [ ] **Phase 3**: symbol linking, `find`, `tests`, co-changes
 - [ ] **Phase 4**: `kernel mcp` for Claude Code, Cursor and other agents
