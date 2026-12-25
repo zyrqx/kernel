@@ -11,6 +11,7 @@ use kernel::query::{self, FindReport, ImpactReport, InfoReport, Project, Scope, 
 use kernel::resolve::Target;
 use kernel::scan::{self, Timings, Unresolved};
 use kernel::walk::SourceFile;
+use kernel::{server, viz};
 
 #[derive(Parser)]
 #[command(
@@ -67,6 +68,32 @@ enum Cmd {
     Info,
     /// Serve these answers to AI agents over MCP (stdio)
     Mcp,
+    /// Draw the import graph: one offline HTML page (default) or Mermaid
+    Graph {
+        /// With --mermaid: draw these files (or file#name) and what they affect
+        targets: Vec<String>,
+        /// Print a Mermaid diagram instead (paste it into a ```mermaid block)
+        #[arg(long)]
+        mermaid: bool,
+        /// Where to write the HTML page (default: .kernel/graph.html)
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Open the page in your browser when it's written
+        #[arg(long)]
+        open: bool,
+        /// With --mermaid and targets: stop after this many import steps
+        #[arg(long)]
+        depth: Option<u32>,
+    },
+    /// Open the live map of your code in the browser; it updates as you edit
+    Map {
+        /// Port to serve on (the next free one is used if it's taken)
+        #[arg(long, default_value_t = 4747)]
+        port: u16,
+        /// Don't open the browser
+        #[arg(long)]
+        no_open: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -105,6 +132,59 @@ fn run(cli: Cli) -> Result<()> {
             )
         }
         Cmd::Mcp => kernel::mcp::serve(&cli.root, cli.index),
+        Cmd::Graph {
+            targets,
+            mermaid,
+            out,
+            open,
+            depth,
+        } => {
+            let project = Project::open(&cli.root, cli.index)?;
+            if mermaid {
+                print!("{}", viz::mermaid(&project, targets, depth)?);
+                return Ok(());
+            }
+            if !targets.is_empty() {
+                bail!(
+                    "file targets only work with --mermaid; the HTML page shows the whole project"
+                );
+            }
+            let data = viz::graph_data(&project)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&data)?);
+                return Ok(());
+            }
+            let html = viz::page(Some(&data))?;
+            let out = out.unwrap_or_else(|| project.db.with_file_name("graph.html"));
+            if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&out, &html)?;
+            println!(
+                "Map of {} files and {} imports saved to {} ({} KB)",
+                data.files.len(),
+                data.edges.len(),
+                out.display(),
+                html.len() / 1024
+            );
+            if open {
+                server::open_browser(&out.display().to_string());
+            } else {
+                println!("  Open it in any browser; it works offline and can be shared.");
+            }
+            Ok(())
+        }
+        Cmd::Map { port, no_open } => {
+            let listener = server::bind(port)?;
+            let srv = server::Server::new(&cli.root, cli.index, &listener)?;
+            let url = srv.url();
+            println!("Kernel map running at {url}");
+            println!("  It updates as you edit. Press Ctrl+C to stop.");
+            if !no_open {
+                server::open_browser(&url);
+            }
+            srv.run(listener)
+        }
         Cmd::Info => {
             let project = Project::open(&cli.root, cli.index)?;
             output(cli.json, &query::project_info(&project)?, print_info)

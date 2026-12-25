@@ -85,7 +85,6 @@ impl Project {
     }
 }
 
-/// What to measure the impact of.
 pub enum Scope {
     /// Files, or symbols written `file#name`.
     Files(Vec<String>),
@@ -152,7 +151,7 @@ const MAX_CO_CHANGED: usize = 8;
 /// `limit` caps `affected` (0 = no cap); `depth` caps the walk.
 pub fn impact(p: &Project, scope: Scope, limit: usize, depth: Option<u32>) -> Result<ImpactReport> {
     let mut notes = Vec::new();
-    let mut files = Vec::new(); // file targets
+    let mut files = Vec::new();
     let mut symbols_wanted = Vec::new(); // (file, name)
     let mut changes = None;
 
@@ -355,8 +354,6 @@ pub fn co_changes(p: &Project, file: &str) -> Result<Vec<CoChangeHit>> {
     Ok(out)
 }
 
-// ---------------------------------------------------------------- find
-
 #[derive(Debug, Serialize)]
 pub struct SymbolReport {
     pub definition: Definition,
@@ -435,8 +432,6 @@ pub fn find(p: &Project, query: &str) -> Result<FindReport> {
     })
 }
 
-// ---------------------------------------------------------------- tests
-
 #[derive(Debug, Serialize)]
 pub struct TestsReport {
     pub targets: Vec<String>,
@@ -481,8 +476,6 @@ pub fn tests(p: &Project, scope: Scope) -> Result<TestsReport> {
         index_refreshed: report.index_refreshed,
     })
 }
-
-// ---------------------------------------------------------------- project info
 
 #[derive(Debug, Serialize)]
 pub struct PackageUse {

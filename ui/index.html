@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Kernel map</title>
+<link rel="icon" href="__LOGO__">
+<style>
+@font-face { font-family: "Kernel Mono"; src: url("__FONT_REGULAR__") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Kernel Mono"; src: url("__FONT_BOLD__") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+/*__CSS__*/
+</style>
+</head>
+<body data-live="__LIVE__">
+<div class="app" id="app">
+  <aside class="rail" aria-label="Project">
+    <header class="brand">
+      <span class="brand-mark" aria-hidden="true">__LOGO_SVG__</span>
+      <div class="brand-text">
+        <h1 id="project-name">Kernel map</h1>
+        <p class="status" id="status"><span class="status-dot" aria-hidden="true"></span><span id="status-text">Loading the map</span></p>
+      </div>
+      <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M4 16l1.4-1.4M14.6 5.4 16 4"/></svg>
+      </button>
+    </header>
+
+    <div class="search" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="search-results" id="search-box">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg>
+      <input id="search" type="search" placeholder="Find a file or function" autocomplete="off" spellcheck="false" aria-label="Find a file or function" aria-controls="search-results">
+      <kbd>/</kbd>
+    </div>
+    <ul class="results" id="search-results" role="listbox" hidden></ul>
+
+    <div class="tabs" role="tablist" aria-label="View">
+      <button class="tab" role="tab" id="tab-changes" aria-controls="panel-changes" aria-selected="true" type="button">Changes</button>
+      <button class="tab" role="tab" id="tab-explore" aria-controls="panel-explore" aria-selected="false" type="button">Explore</button>
+    </div>
+
+    <div class="rail-scroll">
+      <section class="rail-panel" id="panel-changes" role="tabpanel" aria-labelledby="tab-changes"></section>
+      <section class="rail-panel" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore" hidden></section>
+
+      <section class="rail-block">
+        <h2 class="block-title">Show on the map</h2>
+        <label class="check"><input type="checkbox" id="f-tests" checked><span>Test files</span></label>
+        <label class="check"><input type="checkbox" id="f-types" checked><span>Type-only imports</span></label>
+        <label class="check"><input type="checkbox" id="f-cochange"><span>Changed-together links</span></label>
+        <label class="check"><input type="checkbox" id="f-cycles" checked><span>Import cycles</span></label>
+      </section>
+
+      <section class="rail-block legend" aria-label="Legend">
+        <h2 class="block-title">Legend</h2>
+        <div class="legend-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="lg-file" x="6" y="6" width="8" height="8"/></svg>File, shaded by folder</div>
+        <div class="legend-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="lg-test" x="6.5" y="6.5" width="7" height="7"/></svg>Test file</div>
+        <div class="legend-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="lg-ring" x="3.5" y="3.5" width="13" height="13"/><rect class="lg-changed" x="6" y="6" width="8" height="8"/></svg>Changed or selected</div>
+        <div class="legend-row"><span class="ramp" aria-hidden="true"></span>Affected: 1 step → far</div>
+        <div class="legend-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="lg-cycle" d="M3 14 Q10 2 17 14"/></svg>Import cycle</div>
+        <div class="legend-row"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="lg-co" d="M2 10h16"/></svg>Change together, no import</div>
+      </section>
+    </div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="map" aria-label="Map of the project's files and imports" role="img"></canvas>
+    <div class="stage-note" id="stage-note" hidden></div>
+    <div class="toolbar" role="toolbar" aria-label="Zoom">
+      <button class="icon-button" id="zoom-in" type="button" aria-label="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+      <button class="icon-button" id="zoom-out" type="button" aria-label="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+      <button class="icon-button" id="zoom-fit" type="button" aria-label="Fit the whole map"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button>
+    </div>
+    <div class="tooltip" id="tooltip" role="status" hidden></div>
+  </main>
+
+  <aside class="inspector" id="inspector" aria-label="Details" aria-live="polite"></aside>
+</div>
+<script id="kernel-data" type="application/json">/*__DATA__*/null</script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

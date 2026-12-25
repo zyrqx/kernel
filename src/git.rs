@@ -13,7 +13,6 @@ use anyhow::{Context, Result, bail};
 pub struct Changes {
     /// Added, modified or untracked files that exist now.
     pub changed: Vec<String>,
-    /// Files that were deleted.
     pub deleted: Vec<String>,
     /// What the changes are compared against, for display.
     pub against: String,

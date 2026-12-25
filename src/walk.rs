@@ -41,8 +41,8 @@ pub enum Language {
 impl Language {
     /// The language of a file, or `None` if Kernel doesn't analyze it.
     ///
-    /// Declaration files (`.d.ts`) are skipped for now: they hold types, not
-    /// code that runs. Tier 2 (type checking) will read them later.
+    /// Declaration files (`.d.ts`) are skipped: they hold types, not code
+    /// that runs.
     pub fn from_path(path: &Path) -> Option<Self> {
         let name = path.file_name()?.to_str()?;
         if [".d.ts", ".d.mts", ".d.cts"]

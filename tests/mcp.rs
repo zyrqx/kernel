@@ -1,4 +1,4 @@
-//! Phase 4: `kernel mcp` over stdio, as an agent would use it.
+//! Drives `kernel mcp` over stdio, as an agent would use it.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};

@@ -1,4 +1,4 @@
-//! Phase 2: `impact` against the fixtures' known answers, git diff mode, and
+//! Checks `impact` against the fixtures' known answers, git diff mode, and
 //! automatic rescans.
 
 use std::fs;

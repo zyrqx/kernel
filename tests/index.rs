@@ -1,4 +1,4 @@
-//! Phase 1: scan → resolve → SQLite, checked against the fixture repos.
+//! Scan → resolve → SQLite, checked against the fixture repos.
 
 use std::fs;
 use std::path::Path;

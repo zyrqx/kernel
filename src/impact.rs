@@ -7,7 +7,6 @@ use serde::Serialize;
 
 use crate::graph::{Edge, Graph};
 
-/// One affected file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Hit {
     pub path: String,

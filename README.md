@@ -23,6 +23,7 @@ Give a Star & Fork to this project ... Happy coding!
 | **Git Diff Mode** | Impact of your uncommitted changes, or of a whole branch vs `main` |
 | **Hidden Links** | Files that often change together in git history but share no import |
 | **MCP Server** | The same answers for Claude Code, Cursor and other AI agents |
+| **Live Map** | See the whole codebase in the browser; click any file to watch what it affects light up |
 | **Always Fresh** | Rescans automatically when code changes, so answers include unsaved work |
 
 ## *Why Kernel :*
@@ -49,6 +50,9 @@ Give a Star & Fork to this project ... Happy coding!
 | `kernel tests` | Tests your changes reach, and how to run them |
 | `kernel info` | Package manager, scripts, test runner |
 | `kernel mcp` | Start the MCP server for AI agents |
+| `kernel map` | Open a live map of the codebase that updates as you edit |
+| `kernel graph` | Save the map as one HTML file that works offline and can be shared |
+| `kernel graph --mermaid` | Print a Mermaid diagram for a README or pull request |
 
 | Option | Works with | What it does |
 |---|---|---|
@@ -56,7 +60,10 @@ Give a Star & Fork to this project ... Happy coding!
 | `--json` | every command | Machine-readable output |
 | `--index <file>` | every command | Keep the index somewhere other than `.kernel/` |
 | `--limit <n>` | `impact` | Show at most n files (0 = all) |
-| `--depth <n>` | `impact` | Stop after n import steps |
+| `--depth <n>` | `impact`, `graph` | Stop after n import steps |
+| `--out <file>` | `graph` | Where to save the HTML file |
+| `--port <n>` | `map` | Port for the map (default: 4747) |
+| `--no-open` | `map` | Don't open the browser |
 
 ## *Example :*
 
@@ -105,3 +112,4 @@ login  defined at src/auth/login.ts:1
 | CLI | clap |
 | Parallelism | rayon |
 | AI integration | Model Context Protocol (stdio) |
+| Map | HTML canvas and DejaVu Sans Mono, built into the binary |

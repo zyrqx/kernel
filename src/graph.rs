@@ -7,9 +7,7 @@ use rusqlite::Connection;
 
 #[derive(Debug, Clone)]
 pub struct Edge {
-    /// The importing file.
     pub from: String,
-    /// The imported file.
     pub to: String,
     pub line: u32,
     pub specifier: String,

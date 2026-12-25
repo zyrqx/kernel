@@ -1,4 +1,4 @@
-//! Phase 3: symbols, `find`, per-symbol impact, `tests` and co-changes.
+//! Symbols, `find`, per-symbol impact, `tests` and co-changes.
 
 use std::fs;
 use std::path::Path;

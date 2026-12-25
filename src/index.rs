@@ -78,7 +78,6 @@ CREATE TABLE co_changes (
 CREATE INDEX co_changes_by_file ON co_changes (a);
 ";
 
-/// Where a project's index lives.
 pub fn default_path(root: &Path) -> PathBuf {
     root.join(".kernel").join("index.db")
 }
@@ -87,6 +86,13 @@ pub fn default_path(root: &Path) -> PathBuf {
 pub fn save(scan: &Scan, db_path: &Path) -> Result<()> {
     let dir = db_path.parent().context("index path has no folder")?;
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    // Keep the index out of `git status`, or it would show up as a change.
+    if dir.file_name().is_some_and(|n| n == ".kernel") {
+        let ignore = dir.join(".gitignore");
+        if !ignore.exists() {
+            let _ = fs::write(ignore, "*\n");
+        }
+    }
 
     let tmp = db_path.with_extension(format!("db.tmp-{}", std::process::id()));
     let _ = fs::remove_file(&tmp);
@@ -184,7 +190,6 @@ fn write(scan: &Scan, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Open an existing index for reading.
 pub fn open(db_path: &Path) -> Result<Connection> {
     if !db_path.is_file() {
         bail!("no index at {}; run `kernel scan` first", db_path.display());
@@ -221,7 +226,6 @@ fn column(conn: &Connection, sql: &str, arg: &str) -> Result<Vec<String>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Every place the last scan could not follow.
 pub fn unresolved(conn: &Connection) -> Result<Vec<Unresolved>> {
     let mut stmt = conn.prepare("SELECT file, line, reason FROM unresolved ORDER BY file, line")?;
     let rows = stmt.query_map([], |r| {
@@ -240,7 +244,6 @@ pub fn meta(conn: &Connection, key: &str) -> Result<Option<String>> {
         .optional()?)
 }
 
-/// Why an index needs rebuilding, if it does.
 fn stale_reason(root: &Path, db_path: &Path) -> Result<Option<&'static str>> {
     let Ok(conn) = open(db_path) else {
         return Ok(Some("no usable index"));

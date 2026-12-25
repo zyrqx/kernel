@@ -150,13 +150,20 @@ pub fn test_command(info: &ProjectInfo, files: &[String]) -> Option<String> {
     if files.is_empty() {
         return None;
     }
+    let base = test_prefix(info)?;
+    let args: Vec<String> = files.iter().map(|f| shell_quote(f)).collect();
+    Some(format!("{base} {}", args.join(" ")))
+}
+
+/// The start of a command that runs chosen test files: `pnpm exec vitest run`.
+pub fn test_prefix(info: &ProjectInfo) -> Option<String> {
     let exec = match info.package_manager.as_str() {
         "pnpm" => "pnpm exec",
         "yarn" => "yarn",
         "bun" => "bunx",
         _ => "npx",
     };
-    let base = match info.test_runner.as_deref()? {
+    Some(match info.test_runner.as_deref()? {
         "vitest" => format!("{exec} vitest run"),
         "jest" => format!("{exec} jest"),
         "mocha" => format!("{exec} mocha"),
@@ -165,9 +172,7 @@ pub fn test_command(info: &ProjectInfo, files: &[String]) -> Option<String> {
         "node:test" => "node --test".into(),
         "bun:test" => "bun test".into(),
         _ => return None,
-    };
-    let args: Vec<String> = files.iter().map(|f| shell_quote(f)).collect();
-    Some(format!("{base} {}", args.join(" ")))
+    })
 }
 
 #[cfg(test)]
