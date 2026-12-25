@@ -1,0 +1,15 @@
+{
+  "description": "app.ts uses import() with a literal path, which can be resolved. loader.ts builds the path at runtime, which cannot, and must be reported as unresolved instead of silently dropped.",
+  "impact": [
+    {
+      "target": "src/plugins/auth.ts",
+      "must_include": ["src/app.ts"],
+      "must_exclude": []
+    }
+  ],
+  "tests_for": [],
+  "cycles": [],
+  "unresolved": [
+    { "file": "src/plugins/loader.ts", "line": 2, "reason": "dynamic import with a non-literal path" }
+  ]
+}

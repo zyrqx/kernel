@@ -1,0 +1,15 @@
+{
+  "description": "login() is re-exported through a barrel file (src/auth/index.ts). Impact must follow the re-export and ignore files that only mention the word.",
+  "impact": [
+    {
+      "target": "src/auth/login.ts#login",
+      "must_include": ["src/auth/index.ts", "src/api/routes.ts", "tests/login.test.ts"],
+      "must_exclude": ["src/ui/Header.tsx"]
+    }
+  ],
+  "tests_for": [
+    { "target": "src/auth/login.ts", "tests": ["tests/login.test.ts"] }
+  ],
+  "cycles": [],
+  "unresolved": []
+}

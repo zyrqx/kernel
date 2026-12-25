@@ -1,0 +1,13 @@
+{
+  "description": "login() is imported as signIn through the @/ alias from tsconfig paths. A second, unrelated login() exists in src/legacy/session.ts.",
+  "impact": [
+    {
+      "target": "src/auth/login.ts#login",
+      "must_include": ["src/admin/users.ts"],
+      "must_exclude": ["src/legacy/session.ts"]
+    }
+  ],
+  "tests_for": [],
+  "cycles": [],
+  "unresolved": []
+}
