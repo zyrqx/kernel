@@ -96,7 +96,9 @@ pub enum Scope {
 #[derive(Debug, Serialize)]
 pub struct ChangeInfo {
     pub against: String,
-    /// Changed files Kernel tracks: the targets.
+    /// Changed files Kernel tracks. Same as the report's `targets`, so not
+    /// repeated in JSON.
+    #[serde(skip)]
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
     /// Changed files Kernel doesn't analyze (docs, styles, config...).
@@ -365,6 +367,25 @@ pub struct SymbolReport {
     pub files: usize,
     /// Lines that use it.
     pub places: usize,
+    /// Some uses or lines were left out to keep the answer short.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
+}
+
+impl SymbolReport {
+    /// Keep at most `max_uses` imports (0 = all) and `max_refs` lines each.
+    pub fn shorten(&mut self, max_uses: usize, max_refs: usize) {
+        if max_uses > 0 && self.uses.len() > max_uses {
+            self.uses.truncate(max_uses);
+            self.truncated = true;
+        }
+        for u in &mut self.uses {
+            if u.refs.len() > max_refs {
+                u.refs.truncate(max_refs);
+                self.truncated = true;
+            }
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -398,6 +419,7 @@ pub fn find(p: &Project, query: &str) -> Result<FindReport> {
             uses,
             files,
             places,
+            truncated: false,
         });
     }
     let suggestions = if results.is_empty() {

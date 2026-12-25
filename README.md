@@ -7,8 +7,8 @@ functions connect, and answers questions like **"what breaks if I change
 this?"**: for you in the terminal, and for AI coding agents over MCP. The core
 is static analysis in Rust, so it is fast and needs no API key.
 
-> **Status: early.** `scan`, `impact`, `find`, `tests` and `info` work on the
-> command line. The MCP server is next. See the [roadmap](#roadmap).
+> **Status: early.** Every command below works, on the command line and over
+> MCP. See the [roadmap](#roadmap).
 
 ## Try it
 
@@ -69,9 +69,45 @@ left out. Ask about the whole file and it's included.
 | `kernel find <name>` | Where a symbol is defined, re-exported and used, renamed or not | Works |
 | `kernel tests [files]` | Tests a change reaches, and the command that runs just those | Works |
 | `kernel info` | Package manager, scripts, test runner, most used packages | Works |
-| `kernel mcp` | Serve the same answers to AI agents | Phase 4 |
+| `kernel mcp` | Serve the same answers to AI agents over MCP (stdio) | Works |
 
 `--root <dir>`, `--json` and `--index <file>` work with every command.
+
+## Use it from an AI agent
+
+Install the binary, then point your agent at `kernel mcp`:
+
+```bash
+cargo install --path .
+
+# Claude Code, for one project
+claude mcp add kernel -- kernel mcp --root /path/to/project
+```
+
+For Cursor and other clients, add it to the MCP config (`.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "kernel": { "command": "kernel", "args": ["mcp", "--root", "/path/to/project"] }
+  }
+}
+```
+
+The agent gets these tools. Each checks the index and rescans first if the
+code changed, so answers include edits made a moment ago.
+
+| Tool | Answers |
+|---|---|
+| `kernel_impact` | What depends on these files or this `file#symbol`, nearest first, with the tests to run. No targets means the uncommitted git changes |
+| `kernel_find` | Where a symbol is defined, re-exported and used, renamed or not |
+| `kernel_tests` | The tests a change reaches, and the command that runs just those |
+| `kernel_co_changes` | Files git history shows changing with this one, linked by an import or not |
+| `kernel_info` | Package manager, scripts, test runner, most used packages |
+| `kernel_scan` | Rebuild the index (rarely needed) |
+
+Answers are compact JSON, capped at 30 files by default (`limit` to change it);
+the full counts are always included.
 
 ## How it works
 
@@ -87,8 +123,10 @@ Every question first checks that the index matches the code and rescans if
 files were added, removed or edited, or new commits arrived, so answers
 include uncommitted work.
 
-Questions that depend on types, such as `auth.login()`, go to a TypeScript
-type checker (`tsgo`), but only for the few files the graph points to.
+Kernel works from imports and names, not types. A call through an object,
+like `auth.login()` where `auth` was passed in, isn't linked yet; a later
+version will ask a TypeScript type checker (`tsgo`) about those, only for the
+few files the graph points to.
 
 ## Roadmap
 
@@ -96,13 +134,13 @@ type checker (`tsgo`), but only for the few files the graph points to.
 - [x] **Phase 1**: parse, resolve imports, save the graph to SQLite
 - [x] **Phase 2**: `kernel impact <file>`, git diff, `--json`
 - [x] **Phase 3**: symbol linking, `find`, `tests`, co-changes
-- [ ] **Phase 4**: `kernel mcp` for Claude Code, Cursor and other agents
+- [x] **Phase 4**: `kernel mcp` for Claude Code, Cursor and other agents
 - [ ] **Later**: file watcher, `tsgo` tier, GitHub Action, optional AI explanations
 
 ## Development
 
 ```bash
-cargo test                              # unit, CLI and fixture tests
+cargo test                              # unit, CLI, fixture and MCP tests
 cargo clippy --all-targets -- -D warnings
 cargo fmt
 ```

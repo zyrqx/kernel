@@ -7,6 +7,7 @@ pub mod git;
 pub mod graph;
 pub mod impact;
 pub mod index;
+pub mod mcp;
 pub mod parse;
 pub mod project;
 pub mod query;

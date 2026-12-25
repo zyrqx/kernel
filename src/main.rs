@@ -65,6 +65,8 @@ enum Cmd {
     },
     /// Package manager, scripts, test runner and most used packages
     Info,
+    /// Serve these answers to AI agents over MCP (stdio)
+    Mcp,
 }
 
 fn main() -> ExitCode {
@@ -102,6 +104,7 @@ fn run(cli: Cli) -> Result<()> {
                 print_tests,
             )
         }
+        Cmd::Mcp => kernel::mcp::serve(&cli.root, cli.index),
         Cmd::Info => {
             let project = Project::open(&cli.root, cli.index)?;
             output(cli.json, &query::project_info(&project)?, print_info)
