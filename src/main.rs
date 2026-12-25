@@ -178,8 +178,11 @@ fn run(cli: Cli) -> Result<()> {
             let listener = server::bind(port)?;
             let srv = server::Server::new(&cli.root, cli.index, &listener)?;
             let url = srv.url();
-            println!("Kernel map running at {url}");
-            println!("  It updates as you edit. Press Ctrl+C to stop.");
+            // The server keeps running if whoever started it stops reading.
+            use std::io::Write as _;
+            let mut out = std::io::stdout();
+            let _ = writeln!(out, "Kernel map running at {url}");
+            let _ = writeln!(out, "  It updates as you edit. Press Ctrl+C to stop.");
             if !no_open {
                 server::open_browser(&url);
             }

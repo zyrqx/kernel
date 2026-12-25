@@ -279,7 +279,9 @@ impl<'a> Collector<'_, 'a> {
                 for prop in &obj.properties {
                     let key = match &prop.key {
                         PropertyKey::StaticIdentifier(k) => k.name.as_str().to_owned(),
-                        PropertyKey::StringLiteral(s) => literal(s).unwrap_or_default(),
+                        PropertyKey::StaticStringLiteral(s) | PropertyKey::StringLiteral(s) => {
+                            literal(s).unwrap_or_default()
+                        }
                         _ => continue,
                     };
                     if let BindingPattern::BindingIdentifier(id) = &prop.value {

@@ -51,8 +51,7 @@ pub fn bind(port: u16) -> Result<TcpListener> {
 
 impl Server {
     pub fn new(root: &Path, db: Option<PathBuf>, listener: &TcpListener) -> Result<Arc<Self>> {
-        let root = root
-            .canonicalize()
+        let root = crate::walk::canonical(root)
             .with_context(|| format!("cannot open {}", root.display()))?;
         let db = db.unwrap_or_else(|| index::default_path(&root));
         index::refresh_if_stale(&root, &db)?;

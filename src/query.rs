@@ -13,7 +13,7 @@ use crate::impact::{Hit, Seed, file_impact, walk_from};
 use crate::project::{self, ProjectInfo};
 use crate::scan::Unresolved;
 use crate::symbols::{self, Definition, Face, Use};
-use crate::{git, index, walk};
+use crate::{git, index};
 
 /// An opened project: its root, a fresh index, and the loaded graph.
 pub struct Project {
@@ -28,8 +28,7 @@ pub struct Project {
 impl Project {
     /// Open the project at `root`, rescanning first if the index is stale.
     pub fn open(root: &Path, db: Option<PathBuf>) -> Result<Self> {
-        let root = root
-            .canonicalize()
+        let root = crate::walk::canonical(root)
             .with_context(|| format!("cannot open {}", root.display()))?;
         let db = db.unwrap_or_else(|| index::default_path(&root));
         let refreshed = index::refresh_if_stale(&root, &db)?;
@@ -55,9 +54,7 @@ impl Project {
         } else {
             std::env::current_dir()?.join(p)
         };
-        let abs = abs
-            .canonicalize()
-            .with_context(|| format!("no such file: {input}"))?;
+        let abs = crate::walk::canonical(&abs).with_context(|| format!("no such file: {input}"))?;
         let rel = abs
             .strip_prefix(&self.root)
             .with_context(|| format!("{input} is outside the project ({})", self.root.display()))?;
@@ -134,6 +131,10 @@ pub struct ImpactReport {
     pub symbol_uses: Vec<Use>,
     /// Test files that reach a target, including targets that are tests.
     pub tests: Vec<String>,
+    /// Files in test folders that reach a target but aren't tests themselves
+    /// (setup, fixtures). A runner doesn't run them on their own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub test_helpers: Vec<String>,
     /// Files that usually change in the same commits as a target.
     pub co_changed: Vec<CoChangeHit>,
     /// Places in the whole project Kernel could not follow. Any of them
@@ -223,14 +224,19 @@ pub fn impact(p: &Project, scope: Scope, limit: usize, depth: Option<u32>) -> Re
     hits.retain(|h| !all_targets.contains(&h.path));
     hits.sort_by(|a, b| (a.distance, &a.path).cmp(&(b.distance, &b.path)));
 
-    let mut tests: Vec<String> = all_targets
-        .iter()
-        .filter(|t| p.graph.tests.contains(*t))
-        .cloned()
-        .chain(hits.iter().filter(|h| h.is_test).map(|h| h.path.clone()))
-        .collect();
-    tests.sort();
-    tests.dedup();
+    let reached = |set: &HashSet<String>| {
+        let mut v: Vec<String> = all_targets
+            .iter()
+            .chain(hits.iter().map(|h| &h.path))
+            .filter(|f| set.contains(*f))
+            .cloned()
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    let tests = reached(&p.graph.tests);
+    let test_helpers = reached(&p.graph.helpers);
 
     let mut co_changed = Vec::new();
     let mut seen_targets = HashSet::new();
@@ -271,6 +277,7 @@ pub fn impact(p: &Project, scope: Scope, limit: usize, depth: Option<u32>) -> Re
         affected,
         symbol_uses,
         tests,
+        test_helpers,
         co_changed,
         unresolved: index::unresolved(&p.conn)?,
         notes,
@@ -458,18 +465,11 @@ pub fn tests(p: &Project, scope: Scope) -> Result<TestsReport> {
     if info.test_runner.is_none() && !report.tests.is_empty() {
         notes.push("could not tell which test runner this project uses".into());
     }
-    // If the project names its tests `*.test.*`, other files in test folders
-    // are helpers. If it doesn't (e.g. mocha's test/*.js), they're all tests.
-    let named = p.graph.tests.iter().any(|t| walk::is_runnable_test(t));
-    let (tests, helpers): (Vec<String>, Vec<String>) = report
-        .tests
-        .into_iter()
-        .partition(|t| !named || walk::is_runnable_test(t));
     Ok(TestsReport {
-        command: project::test_command(&info, &tests),
+        command: project::test_command(&info, &report.tests),
         targets: report.targets,
-        tests,
-        helpers,
+        tests: report.tests,
+        helpers: report.test_helpers,
         test_runner: info.test_runner,
         test_script: info.scripts.get("test").cloned(),
         notes,

@@ -88,9 +88,8 @@ const MIN_TOGETHER: u32 = 2;
 
 /// Scan the project at `root`. Nothing is written; see [`crate::index::save`].
 pub fn scan(root: &Path) -> Result<Scan> {
-    let root = root
-        .canonicalize()
-        .with_context(|| format!("cannot open {}", root.display()))?;
+    let root =
+        crate::walk::canonical(root).with_context(|| format!("cannot open {}", root.display()))?;
 
     let start = Instant::now();
     let files = walk::walk(&root)?;

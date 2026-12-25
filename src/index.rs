@@ -261,7 +261,11 @@ fn stale_reason(root: &Path, db_path: &Path) -> Result<Option<&'static str>> {
     }
 
     let configs = ["tsconfig.json", "jsconfig.json", "package.json"];
-    let paths = files.iter().map(|f| f.path.as_str()).chain(configs);
+    let paths = files
+        .iter()
+        .map(|f| f.path.as_str())
+        .chain(configs)
+        .chain(crate::vite::CONFIG_FILES.iter().copied());
     for rel in paths {
         if let Ok(m) = fs::metadata(root.join(rel))
             && m.modified()? > built

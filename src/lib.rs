@@ -15,5 +15,6 @@ pub mod resolve;
 pub mod scan;
 pub mod server;
 pub mod symbols;
+pub mod vite;
 pub mod viz;
 pub mod walk;

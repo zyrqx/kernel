@@ -97,7 +97,7 @@ login  defined at src/auth/login.ts:1
 |---|---|---|
 | 1. Walk | Find every source file in parallel, respecting `.gitignore` | `ignore` |
 | 2. Parse | Turn each file into a syntax tree | `oxc_parser` |
-| 3. Resolve | Follow imports to real files, including tsconfig aliases | `oxc_resolver` |
+| 3. Resolve | Follow imports to real files, including tsconfig and Vite aliases | `oxc_resolver` |
 | 4. Link | Connect every name to its declaration, through renames and re-exports | `oxc_semantic` |
 | 5. History | Learn which files change together from the last 1000 commits | `git log` |
 | 6. Save | Store the graph and answer every question from it | SQLite |

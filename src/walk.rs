@@ -4,7 +4,7 @@
 //! cores and respects `.gitignore`, even outside a git repo. Folders that never
 //! hold project source (`node_modules`, build output, ...) are always skipped.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{Result, ensure};
@@ -71,6 +71,25 @@ pub struct SourceFile {
     pub path: String,
     pub language: Language,
     pub is_test: bool,
+}
+
+/// The absolute, real path of `path`. On Windows, `canonicalize` gives
+/// `\\?\C:\...`, which git and other paths don't match; this gives `C:\...`.
+pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    Ok(strip_verbatim(path.canonicalize()?))
+}
+
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        if let Some(share) = rest.strip_prefix(r"UNC\") {
+            return PathBuf::from(format!(r"\\{share}"));
+        }
+        if rest.as_bytes().get(1) == Some(&b':') {
+            return PathBuf::from(rest);
+        }
+    }
+    path
 }
 
 /// True for `*.test.*`, `*.spec.*`, and files under a test folder.
@@ -147,6 +166,18 @@ fn relative(root: &Path, path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_verbatim_prefix_is_dropped() {
+        let strip = |s: &str| {
+            strip_verbatim(PathBuf::from(s))
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(strip(r"\\?\C:\code\app"), r"C:\code\app");
+        assert_eq!(strip(r"\\?\UNC\server\share\app"), r"\\server\share\app");
+        assert_eq!(strip("/home/me/app"), "/home/me/app");
+    }
 
     #[test]
     fn languages() {

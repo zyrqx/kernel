@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, ChildStdout, Command, Output, Stdio};
 
 use serde_json::Value;
 
@@ -104,6 +104,8 @@ fn targets_need_mermaid() {
 struct Map {
     child: Child,
     port: u16,
+    /// Kept open so the server can still write to its output.
+    _stdout: BufReader<ChildStdout>,
     _dir: tempfile::TempDir,
 }
 
@@ -134,9 +136,8 @@ fn start_map(fixture: &str) -> Map {
         .spawn()
         .unwrap();
     let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    stdout.read_line(&mut line).unwrap();
     let port = line
         .trim()
         .rsplit(':')
@@ -146,6 +147,7 @@ fn start_map(fixture: &str) -> Map {
     Map {
         child,
         port,
+        _stdout: stdout,
         _dir: dir,
     }
 }

@@ -155,15 +155,19 @@ pub fn test_command(info: &ProjectInfo, files: &[String]) -> Option<String> {
     Some(format!("{base} {}", args.join(" ")))
 }
 
-/// The start of a command that runs chosen test files: `pnpm exec vitest run`.
+/// The start of a command that runs chosen test files: `pnpm exec vitest run`,
+/// plus the flags the project's own `test` script gives its runner, so
+/// `node --test --test-concurrency=1 test/*.test.js` becomes
+/// `node --test --test-concurrency=1`.
 pub fn test_prefix(info: &ProjectInfo) -> Option<String> {
+    let runner = info.test_runner.as_deref()?;
     let exec = match info.package_manager.as_str() {
         "pnpm" => "pnpm exec",
         "yarn" => "yarn",
         "bun" => "bunx",
         _ => "npx",
     };
-    Some(match info.test_runner.as_deref()? {
+    let base = match runner {
         "vitest" => format!("{exec} vitest run"),
         "jest" => format!("{exec} jest"),
         "mocha" => format!("{exec} mocha"),
@@ -172,7 +176,163 @@ pub fn test_prefix(info: &ProjectInfo) -> Option<String> {
         "node:test" => "node --test".into(),
         "bun:test" => "bun test".into(),
         _ => return None,
-    })
+    };
+    let Some((env, flags)) = script_flags(&info.scripts, runner) else {
+        return Some(base);
+    };
+    let mut parts = env;
+    parts.push(base);
+    parts.extend(flags);
+    Some(parts.join(" "))
+}
+
+/// The words that start `runner` in a script, and the words after them that
+/// are part of the command itself rather than flags.
+fn runner_words(runner: &str) -> (&'static str, &'static [&'static str]) {
+    match runner {
+        "vitest" => ("vitest", &["run"]),
+        "jest" => ("jest", &[]),
+        "mocha" => ("mocha", &[]),
+        "playwright" => ("playwright", &["test"]),
+        "ava" => ("ava", &[]),
+        "node:test" => ("node", &["--test"]),
+        "bun:test" => ("bun", &["test"]),
+        _ => ("", &[]),
+    }
+}
+
+/// From the `test` script (following `npm run other` a few levels): the
+/// environment variables set before the runner, and the flags given to it.
+/// File and folder arguments are left out, since the caller names its own
+/// files, and so are watch and coverage flags, which make no sense for a
+/// few chosen files. None when the script doesn't call `runner`.
+fn script_flags(
+    scripts: &BTreeMap<String, String>,
+    runner: &str,
+) -> Option<(Vec<String>, Vec<String>)> {
+    let (word, extra) = runner_words(runner);
+    let mut name = "test".to_string();
+    for _ in 0..4 {
+        let script = scripts.get(&name)?;
+        let mut next = None;
+        for segment in script.split(['&', '|', ';']) {
+            let tokens = shell_words(segment);
+            if let Some(target) = run_target(&tokens, scripts) {
+                next = Some(target);
+                continue;
+            }
+            let Some(start) = tokens.iter().position(|t| t == word) else {
+                continue;
+            };
+            if runner == "node:test" && !tokens[start..].iter().any(|t| t == "--test") {
+                continue;
+            }
+            if runner == "bun:test" && tokens.get(start + 1).map(String::as_str) != Some("test") {
+                continue;
+            }
+            let env = tokens[..start]
+                .iter()
+                .filter(|t| is_env_assignment(t))
+                .cloned()
+                .collect();
+            return Some((env, runner_flags(&tokens[start + 1..], extra)));
+        }
+        name = next?;
+    }
+    None
+}
+
+/// `npm run x`, `pnpm x`, `yarn run x`, `bun run x`: the script it runs.
+fn run_target(tokens: &[String], scripts: &BTreeMap<String, String>) -> Option<String> {
+    let words: Vec<&str> = tokens.iter().map(String::as_str).collect();
+    let target = match words.as_slice() {
+        ["npm" | "pnpm" | "yarn" | "bun", "run" | "run-script", t, ..] => *t,
+        ["pnpm" | "yarn", t, ..] => *t,
+        _ => return None,
+    };
+    scripts.contains_key(target).then(|| target.to_string())
+}
+
+fn runner_flags(args: &[String], extra: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut value_may_follow = false;
+    for arg in args {
+        if arg == "--" {
+            break;
+        }
+        if extra.contains(&arg.as_str()) {
+            value_may_follow = false;
+            continue;
+        }
+        if arg.starts_with('-') {
+            let name = arg.split('=').next().unwrap_or(arg);
+            let dropped = name == "-w"
+                || name.starts_with("--watch")
+                || name.starts_with("--coverage")
+                || name == "--experimental-test-coverage";
+            value_may_follow = !dropped && !arg.contains('=');
+            if !dropped {
+                out.push(arg.clone());
+            }
+            continue;
+        }
+        if value_may_follow && !looks_like_test_files(arg) {
+            out.push(arg.clone());
+        }
+        value_may_follow = false;
+    }
+    out
+}
+
+/// `test/*.test.js`, `test`, `src/a.spec.ts`: which tests to run, as opposed
+/// to the value of a flag.
+fn looks_like_test_files(arg: &str) -> bool {
+    let bare = arg.trim_matches(['\'', '"']).trim_end_matches('/');
+    bare.contains('*')
+        || ["test", "tests", "__tests__", "spec", "e2e"].contains(&bare)
+        || bare.contains(".test.")
+        || bare.contains(".spec.")
+}
+
+fn is_env_assignment(t: &str) -> bool {
+    let Some((name, _)) = t.split_once('=') else {
+        return false;
+    };
+    !name.is_empty()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// Split a shell command into words, keeping quotes as written so each word
+/// can be pasted back into a command.
+fn shell_words(s: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    for c in s.chars() {
+        match quote {
+            Some(q) => {
+                word.push(c);
+                if c == q {
+                    quote = None;
+                }
+            }
+            None if c == '\'' || c == '"' => {
+                quote = Some(c);
+                word.push(c);
+            }
+            None if c.is_whitespace() => {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            }
+            None => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
 }
 
 #[cfg(test)]
@@ -211,6 +371,62 @@ mod tests {
             "node --test src/a.test.ts"
         );
         assert_eq!(test_command(&info("vitest", "npm"), &[]), None);
+    }
+
+    fn with_test_script(runner: &str, pm: &str, scripts: &[(&str, &str)]) -> ProjectInfo {
+        let mut i = info(runner, pm);
+        i.scripts = scripts
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        i
+    }
+
+    #[test]
+    fn commands_keep_the_test_scripts_flags() {
+        let files = vec!["test/a.test.js".to_string()];
+        let cases = [
+            (
+                "node:test",
+                vec![("test", "node --test --test-concurrency=1 test/*.test.js")],
+                "node --test --test-concurrency=1 test/a.test.js",
+            ),
+            (
+                "node:test",
+                vec![(
+                    "test",
+                    "NODE_ENV=test node --import ./test/setup.js --test 'test/**/*.test.js'",
+                )],
+                "NODE_ENV=test node --test --import ./test/setup.js test/a.test.js",
+            ),
+            (
+                "vitest",
+                vec![("test", "vitest --coverage --config vitest.unit.ts")],
+                "npx vitest run --config vitest.unit.ts test/a.test.js",
+            ),
+            (
+                "jest",
+                vec![
+                    ("test", "npm run build && npm run test:unit"),
+                    ("test:unit", "jest --runInBand --watch"),
+                ],
+                "npx jest --runInBand test/a.test.js",
+            ),
+            (
+                "mocha",
+                vec![("test", "mocha --recursive test")],
+                "npx mocha --recursive test/a.test.js",
+            ),
+            (
+                "vitest",
+                vec![("test", "eslint . && echo done")],
+                "npx vitest run test/a.test.js",
+            ),
+        ];
+        for (runner, scripts, want) in cases {
+            let i = with_test_script(runner, "npm", &scripts);
+            assert_eq!(test_command(&i, &files).unwrap(), want, "{scripts:?}");
+        }
     }
 
     #[test]

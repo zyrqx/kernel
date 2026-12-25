@@ -30,9 +30,8 @@ Paths are relative to the project root.";
 
 /// Run the server until stdin closes.
 pub fn serve(root: &Path, db: Option<PathBuf>) -> Result<()> {
-    let root = root
-        .canonicalize()
-        .with_context(|| format!("cannot open {}", root.display()))?;
+    let root =
+        crate::walk::canonical(root).with_context(|| format!("cannot open {}", root.display()))?;
     let server = Server { root, db };
     let stdin = io::stdin();
     let mut out = io::stdout().lock();

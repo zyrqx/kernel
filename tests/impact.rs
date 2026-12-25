@@ -250,3 +250,62 @@ fn text_output_shows_steps_paths_and_tests() {
         assert!(text.contains(want), "missing {want:?} in:\n{text}");
     }
 }
+
+/// A Vite app whose `@/` alias lives only in vite.config.js, with a test
+/// helper in test/ and a test script that passes flags to its runner.
+#[test]
+fn vite_aliases_test_helpers_and_script_flags() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    write(
+        d,
+        "package.json",
+        r#"{ "scripts": { "test": "node --test --test-concurrency=1 test/*.test.js" } }"#,
+    );
+    write(
+        d,
+        "vite.config.js",
+        "import path from 'path';\nexport default { resolve: { alias: { '@': path.resolve(process.cwd(), 'src') } } };\n",
+    );
+    write(d, "src/lib/plans.js", "export const getPlan = (p) => p;\n");
+    write(
+        d,
+        "src/app.js",
+        "import { getPlan } from '@/lib/plans';\nexport const app = getPlan('pro');\n",
+    );
+    write(
+        d,
+        "test/setup.js",
+        "import { getPlan } from '@/lib/plans';\nexport const ready = getPlan;\n",
+    );
+    write(
+        d,
+        "test/app.test.js",
+        "import test from 'node:test';\nimport { app } from '../src/app.js';\nimport '../test/setup.js';\ntest('app', () => app);\n",
+    );
+
+    let scan = json(&kernel(d, &["--json", "scan"]));
+    assert_eq!(scan["unresolved"].as_array().unwrap().len(), 0, "{scan}");
+
+    let impact = json(&kernel(
+        d,
+        &["--json", "impact", "src/lib/plans.js#getPlan"],
+    ));
+    assert_eq!(strs(&impact["tests"]), ["test/app.test.js"]);
+    assert_eq!(strs(&impact["test_helpers"]), ["test/setup.js"]);
+    let affected: Vec<&str> = impact["affected"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["path"].as_str().unwrap())
+        .collect();
+    assert!(affected.contains(&"src/app.js"), "{affected:?}");
+
+    let tests = json(&kernel(d, &["--json", "tests", "src/lib/plans.js"]));
+    assert_eq!(strs(&tests["tests"]), ["test/app.test.js"]);
+    assert_eq!(strs(&tests["helpers"]), ["test/setup.js"]);
+    assert_eq!(
+        tests["command"],
+        "node --test --test-concurrency=1 test/app.test.js"
+    );
+}

@@ -2,11 +2,12 @@
 //!
 //! Uses `oxc_resolver`, which follows Node and TypeScript rules: relative
 //! paths, `index` files, tsconfig `paths` aliases (found per file, the way
-//! TypeScript does), package `exports`, and `./a.js` meaning `./a.ts`.
+//! TypeScript does), aliases set in a Vite or Vitest config, package
+//! `exports`, and `./a.js` meaning `./a.ts`.
 
 use std::path::{Component, Path, PathBuf};
 
-use oxc_resolver::{ResolveError, ResolveOptions, Resolver, TsconfigDiscovery};
+use oxc_resolver::{AliasValue, ResolveError, ResolveOptions, Resolver, TsconfigDiscovery};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
@@ -31,8 +32,16 @@ impl ImportResolver {
     /// `root` must be an absolute, canonical path.
     pub fn new(root: &Path) -> Self {
         let strings = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let alias = crate::vite::aliases(root)
+            .into_iter()
+            .map(|(key, path)| {
+                let path = path.to_string_lossy().into_owned();
+                (key, vec![AliasValue::Path(path)])
+            })
+            .collect();
         let options = ResolveOptions {
             tsconfig: Some(TsconfigDiscovery::Auto),
+            alias,
             extensions: strings(EXTENSIONS),
             // TypeScript ESM style: `import './a.js'` when the file is a.ts.
             extension_alias: vec![

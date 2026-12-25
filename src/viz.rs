@@ -332,7 +332,7 @@ pub fn mermaid(p: &Project, targets: Vec<String>, depth: Option<u32>) -> Result<
     for (i, n) in nodes.iter().enumerate() {
         if marked.contains(n) {
             let _ = writeln!(out, "  class n{i} target");
-        } else if p.graph.tests.contains(n) {
+        } else if p.graph.tests.contains(n) || p.graph.helpers.contains(n) {
             let _ = writeln!(out, "  class n{i} test");
         }
     }

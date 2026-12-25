@@ -18,7 +18,10 @@ pub struct Edge {
 #[derive(Debug, Default)]
 pub struct Graph {
     pub files: HashSet<String>,
+    /// Test files a runner picks up on its own.
     pub tests: HashSet<String>,
+    /// Files in test folders that aren't tests themselves (setup, fixtures).
+    pub helpers: HashSet<String>,
     /// For each file, the edges of files that import it.
     pub importers: HashMap<String, Vec<Edge>>,
 }
@@ -35,6 +38,15 @@ impl Graph {
                 g.tests.insert(path.clone());
             }
             g.files.insert(path);
+        }
+        // If the project names its tests `*.test.*`, other files in test folders
+        // are helpers. If it doesn't (e.g. mocha's test/*.js), they're all tests.
+        if g.tests.iter().any(|t| crate::walk::is_runnable_test(t)) {
+            let (tests, helpers) = std::mem::take(&mut g.tests)
+                .into_iter()
+                .partition(|t| crate::walk::is_runnable_test(t));
+            g.tests = tests;
+            g.helpers = helpers;
         }
 
         let mut stmt = conn.prepare(
