@@ -158,3 +158,55 @@ fn column(conn: &Connection, sql: &str, arg: &str) -> Result<Vec<String>> {
     let rows = stmt.query_map([arg], |r| r.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
+
+/// Every place the last scan could not follow.
+pub fn unresolved(conn: &Connection) -> Result<Vec<crate::scan::Unresolved>> {
+    let mut stmt = conn.prepare("SELECT file, line, reason FROM unresolved ORDER BY file, line")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(crate::scan::Unresolved {
+            file: r.get(0)?,
+            line: r.get(1)?,
+            reason: r.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Why an index needs rebuilding, if it does.
+fn stale_reason(root: &Path, db_path: &Path) -> Result<Option<&'static str>> {
+    let Ok(conn) = open(db_path) else {
+        return Ok(Some("no usable index"));
+    };
+    let built = fs::metadata(db_path)?.modified()?;
+
+    let mut indexed: Vec<String> = conn
+        .prepare("SELECT path FROM files ORDER BY path")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    indexed.sort();
+    let files = crate::walk::walk(root)?;
+    if files.len() != indexed.len() || files.iter().zip(&indexed).any(|(f, p)| &f.path != p) {
+        return Ok(Some("files were added or removed"));
+    }
+
+    let configs = ["tsconfig.json", "jsconfig.json", "package.json"];
+    let paths = files.iter().map(|f| f.path.as_str()).chain(configs);
+    for rel in paths {
+        if let Ok(meta) = fs::metadata(root.join(rel))
+            && meta.modified()? > built
+        {
+            return Ok(Some("files changed since the last scan"));
+        }
+    }
+    Ok(None)
+}
+
+/// Rescan if the index is missing or older than the code. Returns the
+/// reason when it rescanned, so callers can say so.
+pub fn refresh_if_stale(root: &Path, db_path: &Path) -> Result<Option<&'static str>> {
+    let reason = stale_reason(root, db_path)?;
+    if reason.is_some() {
+        save(&crate::scan::scan(root)?, db_path)?;
+    }
+    Ok(reason)
+}

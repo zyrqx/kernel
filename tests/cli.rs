@@ -75,7 +75,7 @@ fn scan_of_missing_folder_fails_clearly() {
 
 #[test]
 fn unbuilt_commands_say_so() {
-    for args in [&["impact", "src/a.ts"][..], &["find", "login"], &["tests"]] {
+    for args in [&["find", "login"][..], &["tests"]] {
         let out = kernel(args);
         assert!(!out.status.success());
         assert!(String::from_utf8_lossy(&out.stderr).contains("is not built yet"));

@@ -7,6 +7,7 @@ use clap::{Parser, Subcommand};
 use serde::Serialize;
 
 use kernel::index;
+use kernel::query::{self, ImpactReport, Project, Scope};
 use kernel::resolve::Target;
 use kernel::scan::{self, Timings, Unresolved};
 use kernel::walk::SourceFile;
@@ -38,8 +39,20 @@ struct Cli {
 enum Cmd {
     /// Index the project: parse every file, resolve imports, save the graph
     Scan,
-    /// Show what a change affects: a file, a symbol (file#name), or your git diff if omitted
-    Impact { target: Option<String> },
+    /// Show what a change affects: files, a symbol (file#name), or your git changes if omitted
+    Impact {
+        /// Files to check; leave out to use your uncommitted git changes
+        targets: Vec<String>,
+        /// Also include commits since this branch left BASE (e.g. main)
+        #[arg(long)]
+        base: Option<String>,
+        /// Show at most this many affected files (0 = all)
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+        /// Stop after this many import steps
+        #[arg(long)]
+        depth: Option<u32>,
+    },
     /// Find where a symbol is defined and every place it is used
     Find { name: String },
     /// List the tests that cover a file or symbol, or your git diff if omitted
@@ -59,7 +72,29 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<()> {
     match cli.cmd {
         Cmd::Scan => run_scan(&cli.root, cli.index, cli.json),
-        Cmd::Impact { .. } => not_built("impact", "phase 2: impact queries"),
+        Cmd::Impact {
+            targets,
+            base,
+            limit,
+            depth,
+        } => {
+            let project = Project::open(&cli.root, cli.index)?;
+            let scope = if targets.is_empty() {
+                Scope::Diff { base }
+            } else {
+                if base.is_some() {
+                    bail!("--base only works without file targets");
+                }
+                Scope::Files(targets)
+            };
+            let report = query::impact(&project, scope, limit, depth)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print_impact(&report);
+            }
+            Ok(())
+        }
         Cmd::Find { .. } => not_built("find", "phase 3: symbol linking"),
         Cmd::Tests { .. } => not_built("tests", "phase 3: test mapping"),
     }
@@ -177,4 +212,115 @@ fn print_text(r: &ScanReport) {
         }
     }
     println!("  Index saved to {}", r.index);
+}
+
+/// How many changed files the impact output lists.
+const SHOW_CHANGED: usize = 10;
+
+/// How many unresolved items the impact output lists.
+const SHOW_IMPACT_UNRESOLVED: usize = 5;
+
+fn print_impact(r: &ImpactReport) {
+    match &r.changes {
+        Some(c) => {
+            println!(
+                "Impact of your changes ({} vs {})",
+                plural(c.changed.len(), "changed file"),
+                c.against
+            );
+            for f in c.changed.iter().take(SHOW_CHANGED) {
+                println!("    {f}");
+            }
+            if c.changed.len() > SHOW_CHANGED {
+                println!("    ...and {} more", c.changed.len() - SHOW_CHANGED);
+            }
+            if !c.deleted.is_empty() {
+                println!("  Deleted: {}", c.deleted.join(", "));
+            }
+            if !c.skipped.is_empty() {
+                println!(
+                    "  Skipped {} Kernel doesn't track",
+                    plural(c.skipped.len(), "changed file")
+                );
+            }
+        }
+        None => println!("Impact of {}", r.targets.join(", ")),
+    }
+    if r.targets.is_empty() {
+        println!("  No changed files that Kernel tracks, so nothing is affected.");
+        return;
+    }
+
+    let tests = r.affected.iter().filter(|h| h.is_test).count();
+    let mut summary = format!("  {} affected", plural(r.total, "file"));
+    if tests > 0 {
+        summary += &format!(" ({} among them)", plural(tests, "test"));
+    }
+    if let Some(why) = &r.index_refreshed {
+        summary += &format!("; index rebuilt first ({why})");
+    }
+    println!("{summary}");
+    for n in &r.notes {
+        println!("  Note: {n}");
+    }
+
+    let width = r
+        .affected
+        .iter()
+        .map(|h| h.path.len() + h.line.to_string().len() + 1)
+        .max()
+        .unwrap_or(0);
+    let mut last = 0;
+    for h in &r.affected {
+        if h.distance != last {
+            last = h.distance;
+            println!("\n  {} away", plural(h.distance as usize, "step"));
+        }
+        let at = format!("{}:{}", h.path, h.line);
+        let verb = match h.kind.as_str() {
+            "reexport" => "re-exports",
+            "dynamic" => "dynamically imports",
+            "require" => "requires",
+            _ => "imports",
+        };
+        let mut line = format!("    {at:width$}  {verb} '{}'", h.specifier);
+        if h.via.len() > 1 {
+            line += &format!("  via {}", h.via[..h.via.len() - 1].join(" → "));
+        }
+        if h.type_only {
+            line += "  [types only]";
+        }
+        if h.is_test {
+            line += "  [test]";
+        }
+        println!("{line}");
+    }
+    if r.shown < r.total {
+        println!(
+            "    ...and {} more (use --limit 0 or --json)",
+            r.total - r.shown
+        );
+    }
+
+    if !r.tests.is_empty() {
+        println!("\n  Tests to run ({})", r.tests.len());
+        for t in &r.tests {
+            println!("    {t}");
+        }
+    }
+    if !r.unresolved.is_empty() {
+        println!(
+            "\n  {} in the project Kernel could not follow (any may also use this):",
+            plural(r.unresolved.len(), "place")
+        );
+        for u in r.unresolved.iter().take(SHOW_IMPACT_UNRESOLVED) {
+            println!("    {}:{}  {}", u.file, u.line, u.reason);
+        }
+        if r.unresolved.len() > SHOW_IMPACT_UNRESOLVED {
+            println!(
+                "    ...and {} more (see --json)",
+                r.unresolved.len() - SHOW_IMPACT_UNRESOLVED
+            );
+        }
+    }
 }
