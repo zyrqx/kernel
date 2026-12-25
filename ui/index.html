@@ -14,7 +14,7 @@
 </head>
 <body data-live="__LIVE__">
 <div class="app" id="app">
-  <aside class="rail" aria-label="Project">
+  <aside class="rail" id="rail" aria-label="Project">
     <header class="brand">
       <span class="brand-mark" aria-hidden="true">__LOGO_SVG__</span>
       <div class="brand-text">
@@ -23,6 +23,9 @@
       </div>
       <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M4 16l1.4-1.4M14.6 5.4 16 4"/></svg>
+      </button>
+      <button class="icon-button" id="rail-toggle" type="button" aria-label="Hide the sidebar" aria-controls="rail" aria-expanded="true" title="Hide the sidebar ( [ )">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M8 3.5v13"/></svg>
       </button>
     </header>
 
@@ -50,6 +53,11 @@
         <label class="check"><input type="checkbox" id="f-cycles" checked><span>Import cycles</span></label>
       </section>
 
+      <section class="rail-block" id="kinds" aria-label="Kinds of file" hidden>
+        <h2 class="block-title">Kinds of file</h2>
+        <ul class="kinds" id="kinds-list"></ul>
+      </section>
+
       <section class="rail-block legend" aria-label="Legend">
         <h2 class="block-title">Legend</h2>
         <div class="legend-row"><svg viewBox="0 0 20 20" aria-hidden="true"><rect class="lg-file" x="6" y="6" width="8" height="8"/></svg>File, shaded by folder</div>
@@ -65,6 +73,8 @@
   <main class="stage" id="stage">
     <canvas id="map" aria-label="Map of the project's files and imports" role="img"></canvas>
     <div class="stage-note" id="stage-note" hidden></div>
+    <button class="icon-button stage-toggle left" id="rail-open" type="button" aria-label="Show the sidebar" aria-controls="rail" title="Show the sidebar ( [ )" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M8 3.5v13"/></svg></button>
+    <button class="icon-button stage-toggle right" id="insp-open" type="button" aria-label="Show the details" aria-controls="inspector" title="Show the details ( ] )" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M12 3.5v13"/></svg></button>
     <div class="toolbar" role="toolbar" aria-label="Zoom">
       <button class="icon-button" id="zoom-in" type="button" aria-label="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
       <button class="icon-button" id="zoom-out" type="button" aria-label="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
@@ -73,7 +83,14 @@
     <div class="tooltip" id="tooltip" role="status" hidden></div>
   </main>
 
-  <aside class="inspector" id="inspector" aria-label="Details" aria-live="polite"></aside>
+  <aside class="inspector" id="inspector" aria-label="Details">
+    <div class="insp-bar">
+      <button class="icon-button" id="insp-toggle" type="button" aria-label="Hide the details" aria-controls="inspector" aria-expanded="true" title="Hide the details ( ] )"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M12 3.5v13"/></svg></button>
+      <span class="insp-bar-label">Details</span>
+      <button class="icon-button" id="clear-sel" type="button" aria-label="Clear the selection" title="Clear the selection (Esc)" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+    </div>
+    <div class="insp-body" id="inspector-body" aria-live="polite"></div>
+  </aside>
 </div>
 <script id="kernel-data" type="application/json">/*__DATA__*/null</script>
 <script>

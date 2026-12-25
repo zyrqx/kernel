@@ -15,12 +15,12 @@ const THEMES = {
   dark: {
     text: '#ece9e1', muted: '#9e998e', halo: 'rgba(15,14,12,0.9)', edge: [236, 233, 225], edgeAlpha: 0.08,
     cloud: 0.06, dim: 0.22, ground: '#0f0e0c', sat: 22, light: 62,
-    accent: [14, 159, 120], info: [122, 150, 255], coral: [245, 142, 118], warn: [240, 169, 74],
+    accent: [14, 159, 120], info: [122, 150, 255], coral: [245, 142, 118], warn: [240, 169, 74], iconInk: 'rgba(15,14,12,0.85)',
   },
   light: {
     text: '#16181c', muted: '#656b75', halo: 'rgba(247,248,250,0.92)', edge: [22, 24, 28], edgeAlpha: 0.1,
     cloud: 0.05, dim: 0.25, ground: '#f7f8fa', sat: 20, light: 52,
-    accent: [0, 169, 127], info: [74, 107, 224], coral: [217, 87, 63], warn: [199, 116, 20],
+    accent: [0, 169, 127], info: [74, 107, 224], coral: [217, 87, 63], warn: [199, 116, 20], iconInk: 'rgba(255,255,255,0.95)',
   },
 };
 
@@ -30,6 +30,7 @@ let data = null;
 let m = null;
 let sel = null;
 let hover = -1;
+let hlKind = null;
 let tab = 'changes';
 let lastVersion = null;
 let updatedAt = null;
@@ -65,8 +66,61 @@ function hslToRgb(h, s, l) {
 const icon = {
   copy: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>',
   check: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10.5 4 4 8-9"/></svg>',
-  close: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>',
 };
+
+// ---------------------------------------------------------------- kinds of file
+
+// Icons on a 16-unit grid, stroked; the same paths draw on the map and in the legend.
+const KINDS = {
+  entry: { label: 'Entry point', d: 'M5 3l8 5-8 5z' },
+  route: { label: 'Route', d: 'M8 2v12M8 3.5h4.5L14 5l-1.5 1.5H8M8 8.5H3.5L2 10l1.5 1.5H8' },
+  controller: { label: 'Controller', d: 'M2 8h8M7 4.5 10.5 8 7 11.5M13.5 3v10' },
+  middleware: { label: 'Middleware', d: 'M2.5 3h11L9 8.5V13l-2-1V8.5z' },
+  service: { label: 'Service', d: 'M10.2 8a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0zM8 2v2.2M8 11.8V14M2 8h2.2M11.8 8H14M3.8 3.8l1.5 1.5M10.7 10.7l1.5 1.5M3.8 12.2l1.5-1.5M10.7 5.3l1.5-1.5' },
+  model: { label: 'Model', d: 'M3 4.5C3 3.1 5.2 2 8 2s5 1.1 5 2.5S10.8 7 8 7 3 5.9 3 4.5zM3 4.5v7C3 12.9 5.2 14 8 14s5-1.1 5-2.5v-7M3 8c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5' },
+  schema: { label: 'Schema', d: 'M6 2.5h-.8c-.9 0-1.6.7-1.6 1.6v2.4L2 8l1.6 1.5v2.4c0 .9.7 1.6 1.6 1.6H6M10 2.5h.8c.9 0 1.6.7 1.6 1.6v2.4L14 8l-1.6 1.5v2.4c0 .9-.7 1.6-1.6 1.6H10' },
+  hook: { label: 'Hook', d: 'M9.5 2.5v7a3.5 3.5 0 0 1-7 0V8.5l2 1.5' },
+  store: { label: 'Store', d: 'M8 2.5 14 5.5 8 8.5 2 5.5zM2 8.5l6 3 6-3M2 11.5l6 3 6-3' },
+  screen: { label: 'Screen or page', d: 'M2.5 3.5h11v9h-11zM2.5 6.5h11' },
+  component: { label: 'Component', d: 'M5 4.5 1.8 8 5 11.5M11 4.5 14.2 8 11 11.5M9.3 3.5l-2.6 9' },
+  config: { label: 'Config', d: 'M2 4.5h12M2 11.5h12M5.5 3v3M10.5 10v3' },
+  util: { label: 'Utility', d: 'M2.5 6h11v7h-11zM6 6V4h4v2M2.5 9h11' },
+  types: { label: 'Types', d: 'M3 3.5h10M8 3.5V13' },
+  index: { label: 'Index (re-exports)', d: 'M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h1M2.5 8h1M2.5 12h1' },
+  test: { label: 'Test', d: 'M6 2h4M7 2v4.2L3.2 12.6A1 1 0 0 0 4.1 14h7.8a1 1 0 0 0 .9-1.4L9 6.2V2M4.6 10h6.8' },
+};
+const kindIcon = (k) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${KINDS[k].d}"/></svg>`;
+const kindPaths = {};
+const kindPath = (k) => kindPaths[k] || (kindPaths[k] = new Path2D(KINDS[k].d));
+
+// Guessed from the file's name and folders, the way people name them: users.routes.js,
+// controllers/, useAuth.ts, Button.tsx. A file that fits none gets no icon.
+function kindOf(f) {
+  const b = base(f.path), lb = b.toLowerCase();
+  const stem = lb.replace(/\.[mc]?[jt]sx?$/, '');
+  const dirs = f.path.toLowerCase().split('/').slice(0, -1);
+  const tsx = /\.[jt]sx$/.test(lb);
+  const has = (w) => stem.includes(w) || dirs.includes(w) || dirs.includes(`${w}s`);
+  if (f.test) return 'test';
+  if (/\.d\.[mc]?ts$/.test(lb) || /(^|\.)types?$/.test(stem) || dirs.includes('types')) return 'types';
+  const depth = dirs.length - (dirs[0] === 'src' ? 1 : 0);
+  if (depth === 0 && /^(index|main|app|server)$/.test(stem)) return 'entry';
+  if (has('route') || dirs.includes('router')) return 'route';
+  if (has('controller')) return 'controller';
+  if (has('middleware')) return 'middleware';
+  if (has('service')) return 'service';
+  if (has('model')) return 'model';
+  if (has('schema') || has('validator') || stem.includes('validation') || has('dto')) return 'schema';
+  if (/^use[A-Z]/.test(b) || dirs.includes('hooks')) return 'hook';
+  if (has('store') || stem.includes('slice') || stem.includes('reducer')) return 'store';
+  if (stem.includes('config') || stem.startsWith('.') || dirs.includes('config')) return 'config';
+  if (/(Screen|Page)\b|(Screen|Page)\./.test(b) || dirs.includes('screens') || dirs.includes('pages')) return 'screen';
+  if (tsx && (dirs[0] === 'app' || (dirs[0] === 'src' && dirs[1] === 'app'))) return 'screen';
+  if (tsx && /^[A-Z]/.test(b)) return 'component';
+  if (stem === 'index') return 'index';
+  if (has('util') || has('helper') || dirs.includes('lib')) return 'util';
+  return null;
+}
 
 // ---------------------------------------------------------------- theme
 
@@ -82,6 +136,33 @@ function colorGroup(g) {
   g.rgb = hslToRgb(g.hue, pal.sat, pal.light);
   g.css = rgba(g.rgb, 1);
 }
+
+// ---------------------------------------------------------------- panels
+
+const panels = { rail: true, insp: true };
+try { Object.assign(panels, JSON.parse(localStorage.getItem('kernel-panels') || '{}')); } catch (_) { /* private mode */ }
+
+function setPanel(which, open, save = true) {
+  panels[which] = open;
+  const app = $('app');
+  app.classList.toggle(`${which}-closed`, !open);
+  const toggle = $(`${which}-toggle`);
+  toggle.setAttribute('aria-expanded', String(open));
+  $(`${which}-open`).hidden = open;
+  if (which === 'insp') syncOverlay();
+  if (save) try { localStorage.setItem('kernel-panels', JSON.stringify(panels)); } catch (_) { /* private mode */ }
+  if (!open && document.activeElement === toggle) $(`${which}-open`).focus();
+  if (open && document.activeElement === $(`${which}-open`)) toggle.focus();
+}
+// Narrow windows show the details as an overlay, only while something is selected.
+function syncOverlay() { $('inspector').classList.toggle('open', !!sel && panels.insp); }
+
+$('rail-toggle').addEventListener('click', () => setPanel('rail', false));
+$('rail-open').addEventListener('click', () => setPanel('rail', true));
+$('insp-toggle').addEventListener('click', () => setPanel('insp', false));
+$('insp-open').addEventListener('click', () => setPanel('insp', true));
+setPanel('rail', panels.rail, false);
+setPanel('insp', panels.insp, false);
 
 // ---------------------------------------------------------------- model
 
@@ -141,8 +222,9 @@ function build(d) {
   co.forEach((list) => list.sort((p, q) => q.together / q.commits - p.together / p.commits || q.together - p.together));
 
   const index = new Map(d.files.map((f, i) => [f.path, i]));
+  const kind = d.files.map(kindOf);
   const changed = new Set(d.changes ? d.changes.files : []);
-  return { n, importers, imports, groups, nodeGroup, x, y, r, indeg, cycleOf, co, index, changed };
+  return { n, importers, imports, groups, nodeGroup, x, y, r, indeg, cycleOf, co, index, changed, kind };
 }
 
 function layoutGroups(groups, edges, nodeGroup) {
@@ -240,7 +322,7 @@ function select(next, opts = {}) {
   }
   renderInspector();
   renderChanges();
-  $('inspector').classList.toggle('open', !!sel);
+  syncOverlay();
   if (sel && opts.focus) focusOn(sel.sources);
   draw();
 }
@@ -303,7 +385,7 @@ function frameTo(b, maxK, animate = true) {
   if (!isFinite(b.x0) || !W) return;
   const bw = Math.max(80, b.x1 - b.x0), bh = Math.max(80, b.y1 - b.y0);
   const panel = $('inspector');
-  const covered = sel && getComputedStyle(panel).position === 'fixed' ? panel.offsetWidth + 24 : 0;
+  const covered = sel && panels.insp && getComputedStyle(panel).position === 'fixed' ? panel.offsetWidth + 24 : 0;
   const room = W - covered;
   const k = Math.min(maxK, Math.max(0.05, Math.min((room - 120) / bw, (H - 120) / bh)));
   const target = { k, x: -((b.x0 + b.x1) / 2) * k - covered / 2, y: -((b.y0 + b.y1) / 2) * k };
@@ -402,7 +484,7 @@ function render(now) {
 
   const edges = data.edges;
   ctx.lineWidth = 1 / k;
-  ctx.strokeStyle = rgba(pal.edge, sel ? pal.edgeAlpha * 0.35 : pal.edgeAlpha);
+  ctx.strokeStyle = rgba(pal.edge, sel || hlKind ? pal.edgeAlpha * 0.35 : pal.edgeAlpha);
   ctx.beginPath();
   for (let e = 0; e < edges.length; e++) {
     const [a, b, , typeOnly] = edges[e];
@@ -478,11 +560,15 @@ function render(now) {
     let color = g.rgb, alpha = 1;
     if (sel && !lit) alpha = pal.dim;
     else if (lit && sel.dist[i] > 0) color = mix(g.rgb, litColor(i), t);
+    else if (!sel && hlKind && m.kind[i] !== hlKind) alpha = pal.dim;
     const r = m.r[i] * 0.86;
+    const kind = m.kind[i];
+    const iconMin = hlKind && kind === hlKind ? 9 : 13;
     ctx.globalAlpha = alpha;
     if (lit && sel.dist[i] === 0) {
       ctx.fillStyle = rgba(pal.accent, 1);
       ctx.fillRect(m.x[i] - r * 1.15, m.y[i] - r * 1.15, r * 2.3, r * 2.3);
+      if (kind && r * 2.3 * k >= iconMin) drawKind(kind, m.x[i], m.y[i], r * 1.65, pal.iconInk);
     } else if (data.files[i].test) {
       const w = Math.max(1.4, r * 0.4);
       ctx.fillStyle = pal.ground;
@@ -490,9 +576,12 @@ function render(now) {
       ctx.lineWidth = w;
       ctx.strokeStyle = rgba(color, 1);
       ctx.strokeRect(m.x[i] - r + w / 2, m.y[i] - r + w / 2, r * 2 - w, r * 2 - w);
+      const inner = (r - w) * 2;
+      if (inner * k >= iconMin * 0.75) drawKind('test', m.x[i], m.y[i], inner * 0.82, rgba(color, 1));
     } else {
       ctx.fillStyle = rgba(color, 1);
       ctx.fillRect(m.x[i] - r, m.y[i] - r, r * 2, r * 2);
+      if (kind && r * 2 * k >= iconMin) drawKind(kind, m.x[i], m.y[i], r * 1.45, pal.iconInk);
     }
     if (m.changed.has(i)) {
       const o = r * 1.15 + 3.5 / Math.sqrt(k);
@@ -523,6 +612,20 @@ function render(now) {
   }
 
   drawLabels(now, onScreen);
+}
+
+function drawKind(kind, x, y, size, color) {
+  const k = view.k;
+  const screenWidth = Math.min(1.7, Math.max(1, (size * k) / 9));
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 16, size / 16);
+  ctx.lineWidth = (screenWidth * 16) / (size * k);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color;
+  ctx.stroke(kindPath(kind));
+  ctx.restore();
 }
 
 function mix(a, b, t) { return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)); }
@@ -562,6 +665,7 @@ function drawLabels(now, onScreen) {
   if (hover >= 0) want.push(hover);
   if (sel) for (const s of sel.sources) want.push(s);
   for (const i of m.changed) want.push(i);
+  if (hlKind && !sel) for (let i = 0; i < m.n; i++) if (m.kind[i] === hlKind) want.push(i);
   if (sel) {
     const near = [];
     for (let i = 0; i < m.n; i++) if (sel.dist[i] > 0 && reveal(i, now) > 0.5) near.push(i);
@@ -664,7 +768,7 @@ function showTooltip(i, px, py) {
     f.test ? '<span class="tag test">test</span>' : '',
     m.cycleOf[i] >= 0 ? '<span class="tag cycle">in a cycle</span>' : '',
   ].join('');
-  let sub = `imported by ${m.indeg[i]} · imports ${m.imports[i].length}`;
+  let sub = `${m.kind[i] ? `${KINDS[m.kind[i]].label} · ` : ''}imported by ${m.indeg[i]} · imports ${m.imports[i].length}`;
   if (sel && sel.dist[i] > 0) sub = `${plural(sel.dist[i], 'step')} from the change · ${sub}`;
   tip.innerHTML = `<div class="t-path">${esc(f.path)}${tags}</div><div class="t-sub">${sub}</div>`;
   tip.hidden = false;
@@ -726,6 +830,21 @@ function renderChanges() {
   const all = $('all-changes');
   if (all) all.addEventListener('click', () => selectChanges({ focus: true }));
 }
+
+function renderKinds() {
+  const counts = new Map();
+  m.kind.forEach((k) => { if (k) counts.set(k, (counts.get(k) || 0) + 1); });
+  const order = Object.keys(KINDS).filter((k) => counts.has(k)).sort((a, b) => counts.get(b) - counts.get(a));
+  $('kinds').hidden = !order.length;
+  $('kinds-list').innerHTML = order.map((k) => `<li tabindex="0" data-kind="${k}"><span class="kind-icon">${kindIcon(k)}</span>${esc(KINDS[k].label)}<span class="count">${counts.get(k)}</span></li>`).join('');
+  if (hlKind && !counts.has(hlKind)) hlKind = null;
+}
+function highlightKind(k) { if (hlKind !== k) { hlKind = k; draw(); } }
+for (const type of ['mouseover', 'focusin']) {
+  $('kinds-list').addEventListener(type, (e) => { const li = e.target.closest('[data-kind]'); if (li) highlightKind(li.dataset.kind); });
+}
+$('kinds-list').addEventListener('mouseleave', () => highlightKind(null));
+$('kinds-list').addEventListener('focusout', () => highlightKind(null));
 
 function renderExplore() {
   const el = $('panel-explore');
@@ -855,45 +974,47 @@ function fileDetails(i) {
 }
 
 function renderInspector() {
-  const el = $('inspector');
+  const el = $('inspector-body');
   if (!data) return;
+  $('clear-sel').hidden = !sel;
   if (!sel) {
     el.innerHTML = `
       <p class="insp-kind">Nothing selected</p>
       <h2 class="insp-title">Click any file on the map</h2>
       <p class="note" style="margin-top:8px">Its ripple shows every file that depends on it, step by step, and the tests to run.</p>
       <section class="insp-section"><h3>Keys</h3>
-        <p class="note"><kbd>/</kbd> find · <kbd>F</kbd> fit the map · <kbd>Esc</kbd> clear</p></section>
+        <p class="note"><kbd>/</kbd> find · <kbd>F</kbd> fit the map · <kbd>Esc</kbd> clear</p>
+        <p class="note"><kbd>[</kbd> sidebar · <kbd>]</kbd> details</p></section>
       ${problemsSection()}`;
     return;
   }
   const i = sel.sources[0];
-  const close = `<button class="icon-button insp-close" type="button" id="clear-sel" aria-label="Clear the selection">${icon.close}</button>`;
   let head;
   if (sel.kind === 'changes') {
     head = `<p class="insp-kind">Your changes</p><h2 class="insp-title">${plural(sel.sources.length, 'changed file')}</h2>`;
   } else {
     const f = data.files[i];
     const g = m.groups[m.nodeGroup[i]];
-    const kind = sel.kind === 'symbol' ? `Export in ${esc(base(f.path))}` : f.test ? 'Test file' : 'File';
-    const title = sel.kind === 'symbol' ? esc(sel.symbol) : `<span class="dir">${esc(dirOf(f.path))}</span>${esc(base(f.path))}`;
+    const kind = sel.kind === 'symbol' ? `Export in ${esc(base(f.path))}` : f.test ? 'Test file' : m.kind[i] ? KINDS[m.kind[i]].label : 'File';
+    const title = sel.kind === 'symbol' ? esc(sel.symbol) : `<span class="dir">${esc(dirOf(f.path)).replace(/\//g, '/<wbr>')}</span>${esc(base(f.path))}`;
     head = `<p class="insp-kind"><span class="swatch" style="background:${g.css}"></span>${kind}${m.changed.has(i) ? '<span class="tag changed">changed</span>' : ''}</p><h2 class="insp-title">${title}</h2>`;
   }
   const counts = sel.affected
     ? `<b>${sel.affected.toLocaleString()}</b> affected · <b>${sel.runnable.length}</b> ${sel.runnable.length === 1 ? 'test' : 'tests'} · <b>${sel.maxD}</b> ${sel.maxD === 1 ? 'step' : 'steps'} deep`
     : sel.kind === 'symbol' ? 'Nothing else uses this export.' : sel.kind === 'changes' ? 'Nothing else depends on these files.' : 'Nothing imports this file.';
-  el.innerHTML = `${close}${head}<p class="insp-counts">${counts}</p>
+  el.innerHTML = `${head}<p class="insp-counts">${counts}</p>
     ${testSection()}
     ${affectedSection()}
     ${sel.kind === 'changes' ? '' : fileDetails(i)}
     ${problemsSection()}`;
 
-  $('clear-sel').addEventListener('click', () => select(null));
   const copy = $('copy-cmd');
   if (copy) copy.addEventListener('click', () => copyText($('cmd').textContent, copy));
   const load = $('load-source');
   if (load) load.addEventListener('click', () => loadSource(i));
 }
+
+$('clear-sel').addEventListener('click', () => select(null));
 
 function problemsSection() {
   const list = data.unresolved;
@@ -1000,6 +1121,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { e.preventDefault(); input.focus(); }
   else if (e.key === 'f' || e.key === 'F') fit(true);
   else if (e.key === 'Escape' && sel) select(null);
+  else if (e.key === '[') setPanel('rail', !panels.rail);
+  else if (e.key === ']') setPanel('insp', !panels.insp);
 });
 
 // ---------------------------------------------------------------- data
@@ -1028,6 +1151,7 @@ function apply(next) {
   if (!m.n) note.innerHTML = '<strong>No JavaScript or TypeScript files found</strong> in this folder.';
 
   renderExplore();
+  renderKinds();
   if (!keep) {
     if (data.changes && data.changes.files.length) { setTab('changes'); selectChanges({ instant: false }); }
     else { setTab(data.changes ? 'changes' : 'explore'); select(null); }
