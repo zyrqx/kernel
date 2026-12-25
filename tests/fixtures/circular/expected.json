@@ -3,11 +3,22 @@
   "impact": [
     {
       "target": "src/c.ts",
-      "must_include": ["src/b.ts", "src/a.ts", "src/d.ts"],
+      "must_include": [
+        "src/b.ts",
+        "src/a.ts",
+        "src/d.ts"
+      ],
       "must_exclude": []
     }
   ],
+  "references": [],
   "tests_for": [],
-  "cycles": [["src/a.ts", "src/b.ts", "src/c.ts"]],
+  "cycles": [
+    [
+      "src/a.ts",
+      "src/b.ts",
+      "src/c.ts"
+    ]
+  ],
   "unresolved": []
 }

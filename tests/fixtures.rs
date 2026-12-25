@@ -1,6 +1,6 @@
 //! Keeps the fixture repos honest: every expected.json must parse, have the
-//! agreed keys, and only name files that exist. Phase 2 adds tests that run
-//! `impact` against these answers.
+//! agreed keys, and only name files that exist. tests/impact.rs and
+//! tests/symbols.rs check Kernel's answers against them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,14 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 const FIXTURES: &[&str] = &["barrel", "rename", "circular", "dynamic"];
-const KEYS: &[&str] = &["description", "impact", "tests_for", "cycles", "unresolved"];
+const KEYS: &[&str] = &[
+    "description",
+    "impact",
+    "references",
+    "tests_for",
+    "cycles",
+    "unresolved",
+];
 
 fn expected(name: &str) -> (PathBuf, Value) {
     let root = Path::new("tests/fixtures").join(name);
@@ -32,6 +39,12 @@ fn named_paths(json: &Value) -> Vec<String> {
         out.extend(case["target"].as_str().map(String::from));
         out.extend(strs(&case["must_include"]));
         out.extend(strs(&case["must_exclude"]));
+    }
+    for case in json["references"].as_array().into_iter().flatten() {
+        out.extend(case["symbol"].as_str().map(String::from));
+        for at in strs(&case["at"]) {
+            out.push(at.rsplit_once(':').unwrap().0.to_string());
+        }
     }
     for case in json["tests_for"].as_array().into_iter().flatten() {
         out.extend(case["target"].as_str().map(String::from));

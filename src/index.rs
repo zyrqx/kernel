@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::resolve::Target;
-use crate::scan::Scan;
+use crate::scan::{Scan, Unresolved};
 
 /// Bump when the tables change, so old indexes are rebuilt, not misread.
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 const SCHEMA: &str = "
 CREATE TABLE meta (
@@ -28,6 +28,7 @@ CREATE TABLE files (
     syntax_errors INTEGER NOT NULL
 );
 CREATE TABLE imports (
+    id        INTEGER PRIMARY KEY,
     from_path TEXT NOT NULL,          -- the importing file
     line      INTEGER NOT NULL,
     specifier TEXT NOT NULL,          -- as written: '../auth', '@/auth/login', 'react'
@@ -38,11 +39,43 @@ CREATE TABLE imports (
 );
 CREATE INDEX imports_by_target ON imports (to_path);
 CREATE INDEX imports_by_source ON imports (from_path);
+-- The names an import brings in. For a re-export, local is the exported name.
+CREATE TABLE bindings (
+    import_id INTEGER NOT NULL,
+    imported  TEXT NOT NULL,          -- a name, 'default', or '*' (whole module)
+    local     TEXT NOT NULL
+);
+CREATE INDEX bindings_by_import ON bindings (import_id);
+-- Lines where an imported name is used in the importing file.
+CREATE TABLE refs (
+    import_id INTEGER NOT NULL,
+    local     TEXT NOT NULL,
+    line      INTEGER NOT NULL,
+    code      TEXT NOT NULL
+);
+CREATE INDEX refs_by_import ON refs (import_id, local);
+-- Names a file defines and exports.
+CREATE TABLE exports (
+    file TEXT NOT NULL,
+    name TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    code TEXT NOT NULL
+);
+CREATE INDEX exports_by_name ON exports (name);
+CREATE INDEX exports_by_file ON exports (file);
 CREATE TABLE unresolved (
     file   TEXT NOT NULL,
     line   INTEGER NOT NULL,
     reason TEXT NOT NULL
 );
+-- a and b were changed in the same commit `together` times.
+CREATE TABLE co_changes (
+    a         TEXT NOT NULL,
+    b         TEXT NOT NULL,
+    together  INTEGER NOT NULL,
+    a_commits INTEGER NOT NULL
+);
+CREATE INDEX co_changes_by_file ON co_changes (a);
 ";
 
 /// Where a project's index lives.
@@ -78,6 +111,9 @@ fn write(scan: &Scan, path: &Path) -> Result<()> {
         meta.execute(params!["kernel_version", env!("CARGO_PKG_VERSION")])?;
         meta.execute(params!["root", scan.root.display().to_string()])?;
         meta.execute(params!["scanned_at", scanned_at.to_string()])?;
+        if let Some(head) = &scan.git_head {
+            meta.execute(params!["git_head", head])?;
+        }
 
         let mut file = tx.prepare(
             "INSERT INTO files (path, language, is_test, syntax_errors) VALUES (?1, ?2, ?3, ?4)",
@@ -86,6 +122,13 @@ fn write(scan: &Scan, path: &Path) -> Result<()> {
             "INSERT INTO imports (from_path, line, specifier, kind, type_only, to_path, package)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )?;
+        let mut binding =
+            tx.prepare("INSERT INTO bindings (import_id, imported, local) VALUES (?1, ?2, ?3)")?;
+        let mut reference =
+            tx.prepare("INSERT INTO refs (import_id, local, line, code) VALUES (?1, ?2, ?3, ?4)")?;
+        let mut export =
+            tx.prepare("INSERT INTO exports (file, name, line, code) VALUES (?1, ?2, ?3, ?4)")?;
+
         for f in &scan.files {
             let language = serde_json::to_value(f.file.language)?;
             file.execute(params![
@@ -100,7 +143,7 @@ fn write(scan: &Scan, path: &Path) -> Result<()> {
                     Target::Package(p) => (None, Some(p.as_str())),
                     Target::Unresolved(_) => (None, None),
                 };
-                import.execute(params![
+                let id = import.insert(params![
                     f.file.path,
                     i.line,
                     i.specifier,
@@ -109,6 +152,18 @@ fn write(scan: &Scan, path: &Path) -> Result<()> {
                     to_path,
                     package
                 ])?;
+                if to_path.is_none() {
+                    continue; // names of packages aren't project symbols
+                }
+                for b in &i.names {
+                    binding.execute(params![id, b.imported, b.local])?;
+                    for r in &b.refs {
+                        reference.execute(params![id, b.local, r.line, r.code])?;
+                    }
+                }
+            }
+            for e in &f.exports {
+                export.execute(params![f.file.path, e.name, e.line, e.code])?;
             }
         }
 
@@ -116,6 +171,13 @@ fn write(scan: &Scan, path: &Path) -> Result<()> {
             tx.prepare("INSERT INTO unresolved (file, line, reason) VALUES (?1, ?2, ?3)")?;
         for u in &scan.unresolved {
             unresolved.execute(params![u.file, u.line, u.reason])?;
+        }
+
+        let mut co = tx.prepare(
+            "INSERT INTO co_changes (a, b, together, a_commits) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for c in &scan.co_changes {
+            co.execute(params![c.a, c.b, c.together, c.a_commits])?;
         }
     }
     tx.commit()?;
@@ -160,16 +222,22 @@ fn column(conn: &Connection, sql: &str, arg: &str) -> Result<Vec<String>> {
 }
 
 /// Every place the last scan could not follow.
-pub fn unresolved(conn: &Connection) -> Result<Vec<crate::scan::Unresolved>> {
+pub fn unresolved(conn: &Connection) -> Result<Vec<Unresolved>> {
     let mut stmt = conn.prepare("SELECT file, line, reason FROM unresolved ORDER BY file, line")?;
     let rows = stmt.query_map([], |r| {
-        Ok(crate::scan::Unresolved {
+        Ok(Unresolved {
             file: r.get(0)?,
             line: r.get(1)?,
             reason: r.get(2)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn meta(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
+        .optional()?)
 }
 
 /// Why an index needs rebuilding, if it does.
@@ -192,11 +260,15 @@ fn stale_reason(root: &Path, db_path: &Path) -> Result<Option<&'static str>> {
     let configs = ["tsconfig.json", "jsconfig.json", "package.json"];
     let paths = files.iter().map(|f| f.path.as_str()).chain(configs);
     for rel in paths {
-        if let Ok(meta) = fs::metadata(root.join(rel))
-            && meta.modified()? > built
+        if let Ok(m) = fs::metadata(root.join(rel))
+            && m.modified()? > built
         {
             return Ok(Some("files changed since the last scan"));
         }
+    }
+
+    if meta(&conn, "git_head")? != crate::git::head(root) {
+        return Ok(Some("new git commits since the last scan"));
     }
     Ok(None)
 }

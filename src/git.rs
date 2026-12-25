@@ -96,6 +96,46 @@ pub fn changes(root: &Path, base: Option<&str>) -> Result<Changes> {
     Ok(changes)
 }
 
+/// The current commit, or `None` outside a repo or before the first commit.
+pub fn head(root: &Path) -> Option<String> {
+    let out = git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).ok()?;
+    Some(String::from_utf8_lossy(&out).trim().to_string())
+}
+
+/// The files changed by each of the last `max` commits (merges skipped),
+/// relative to `root` and limited to files under it.
+pub fn history(root: &Path, max: usize) -> Result<Vec<Vec<String>>> {
+    let max = max.to_string();
+    let out = git(
+        root,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--no-merges",
+            "--format=%x1e",
+            "--name-only",
+            "--relative",
+            "-n",
+            &max,
+            "--",
+            ".",
+        ],
+    )?;
+    let text = String::from_utf8_lossy(&out);
+    Ok(text
+        .split('\u{1e}')
+        .map(|commit| {
+            commit
+                .lines()
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect::<Vec<_>>()
+        })
+        .filter(|files| !files.is_empty())
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,6 +201,26 @@ mod tests {
 
         assert!(changes(d, None).unwrap().changed.is_empty());
         assert_eq!(changes(d, Some("main")).unwrap().changed, ["b.ts"]);
+    }
+
+    #[test]
+    fn history_lists_files_per_commit_newest_first() {
+        let dir = repo();
+        let d = dir.path();
+        assert_eq!(head(d), None);
+        fs::write(d.join("a.ts"), "1").unwrap();
+        fs::write(d.join("b.ts"), "1").unwrap();
+        run(d, &["add", "."]);
+        run(d, &["commit", "-q", "-m", "one"]);
+        fs::write(d.join("a.ts"), "2").unwrap();
+        run(d, &["commit", "-q", "-am", "two"]);
+
+        assert!(head(d).is_some());
+        assert_eq!(
+            history(d, 10).unwrap(),
+            [vec!["a.ts".to_string()], vec!["a.ts".into(), "b.ts".into()]]
+        );
+        assert_eq!(history(d, 1).unwrap().len(), 1);
     }
 
     #[test]

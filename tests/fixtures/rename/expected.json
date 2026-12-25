@@ -3,8 +3,20 @@
   "impact": [
     {
       "target": "src/auth/login.ts#login",
-      "must_include": ["src/admin/users.ts"],
-      "must_exclude": ["src/legacy/session.ts"]
+      "must_include": [
+        "src/admin/users.ts"
+      ],
+      "must_exclude": [
+        "src/legacy/session.ts"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "symbol": "src/auth/login.ts#login",
+      "at": [
+        "src/admin/users.ts:5"
+      ]
     }
   ],
   "tests_for": [],

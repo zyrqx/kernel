@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand};
 use serde::Serialize;
 
 use kernel::index;
-use kernel::query::{self, ImpactReport, Project, Scope};
+use kernel::query::{self, FindReport, ImpactReport, InfoReport, Project, Scope, TestsReport};
 use kernel::resolve::Target;
 use kernel::scan::{self, Timings, Unresolved};
 use kernel::walk::SourceFile;
@@ -53,10 +53,18 @@ enum Cmd {
         #[arg(long)]
         depth: Option<u32>,
     },
-    /// Find where a symbol is defined and every place it is used
+    /// Find where a symbol is defined and every place it is used (name or file#name)
     Find { name: String },
-    /// List the tests that cover a file or symbol, or your git diff if omitted
-    Tests { target: Option<String> },
+    /// The tests that reach a change, and the command to run just those
+    Tests {
+        /// Files or file#symbol; leave out to use your uncommitted git changes
+        targets: Vec<String>,
+        /// Also include commits since this branch left BASE (e.g. main)
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// Package manager, scripts, test runner and most used packages
+    Info,
 }
 
 fn main() -> ExitCode {
@@ -79,29 +87,45 @@ fn run(cli: Cli) -> Result<()> {
             depth,
         } => {
             let project = Project::open(&cli.root, cli.index)?;
-            let scope = if targets.is_empty() {
-                Scope::Diff { base }
-            } else {
-                if base.is_some() {
-                    bail!("--base only works without file targets");
-                }
-                Scope::Files(targets)
-            };
-            let report = query::impact(&project, scope, limit, depth)?;
-            if cli.json {
-                println!("{}", serde_json::to_string_pretty(&report)?);
-            } else {
-                print_impact(&report);
-            }
-            Ok(())
+            let report = query::impact(&project, scope(targets, base)?, limit, depth)?;
+            output(cli.json, &report, print_impact)
         }
-        Cmd::Find { .. } => not_built("find", "phase 3: symbol linking"),
-        Cmd::Tests { .. } => not_built("tests", "phase 3: test mapping"),
+        Cmd::Find { name } => {
+            let project = Project::open(&cli.root, cli.index)?;
+            output(cli.json, &query::find(&project, &name)?, print_find)
+        }
+        Cmd::Tests { targets, base } => {
+            let project = Project::open(&cli.root, cli.index)?;
+            output(
+                cli.json,
+                &query::tests(&project, scope(targets, base)?)?,
+                print_tests,
+            )
+        }
+        Cmd::Info => {
+            let project = Project::open(&cli.root, cli.index)?;
+            output(cli.json, &query::project_info(&project)?, print_info)
+        }
     }
 }
 
-fn not_built(cmd: &str, phase: &str) -> Result<()> {
-    bail!("`kernel {cmd}` is not built yet ({phase})")
+fn scope(targets: Vec<String>, base: Option<String>) -> Result<Scope> {
+    if targets.is_empty() {
+        return Ok(Scope::Diff { base });
+    }
+    if base.is_some() {
+        bail!("--base only works without file targets");
+    }
+    Ok(Scope::Files(targets))
+}
+
+fn output<T: Serialize>(json: bool, report: &T, text: fn(&T)) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(report)?);
+    } else {
+        text(report);
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -302,6 +326,24 @@ fn print_impact(r: &ImpactReport) {
         );
     }
 
+    let hidden: Vec<_> = r
+        .co_changed
+        .iter()
+        .filter(|c| !c.linked && !r.affected.iter().any(|h| h.path == c.file))
+        .collect();
+    if !hidden.is_empty() {
+        println!("\n  Usually changed in the same commits, with no import between them:");
+        for c in hidden {
+            println!(
+                "    {}  {}% of {} commits to {}",
+                c.file,
+                (c.score * 100.0).round(),
+                c.commits,
+                c.with
+            );
+        }
+    }
+
     if !r.tests.is_empty() {
         println!("\n  Tests to run ({})", r.tests.len());
         for t in &r.tests {
@@ -322,5 +364,144 @@ fn print_impact(r: &ImpactReport) {
                 r.unresolved.len() - SHOW_IMPACT_UNRESOLVED
             );
         }
+    }
+}
+
+/// How many lines of use the find output shows per file.
+const SHOW_REFS: usize = 3;
+
+fn print_find(r: &FindReport) {
+    if r.results.is_empty() {
+        println!("No exported symbol named `{}`", r.query);
+        if !r.suggestions.is_empty() {
+            println!("  Did you mean: {}", r.suggestions.join(", "));
+        }
+        return;
+    }
+    for (i, s) in r.results.iter().enumerate() {
+        if i > 0 {
+            println!();
+        }
+        let d = &s.definition;
+        println!("{}  defined at {}:{}", d.name, d.file, d.line);
+        println!("    {}", d.code);
+        for f in &s.reexported_by {
+            println!("  Re-exported by {}:{}  '{}'", f.file, f.line, f.specifier);
+        }
+        if s.uses.is_empty() {
+            println!("  Not imported anywhere");
+            continue;
+        }
+        println!(
+            "  Used in {} ({}):",
+            plural(s.files, "file"),
+            plural(s.places, "place")
+        );
+        for u in &s.uses {
+            let mut how = Vec::new();
+            if u.local != d.name && !u.local.is_empty() {
+                how.push(format!("as {}", u.local));
+            }
+            if u.via.len() > 1 {
+                how.push(format!("through {}", u.via[..u.via.len() - 1].join(" → ")));
+            }
+            if u.whole_module {
+                how.push("imports the whole module".into());
+            }
+            if u.type_only {
+                how.push("types only".into());
+            }
+            let how = if how.is_empty() {
+                String::new()
+            } else {
+                format!("  ({})", how.join(", "))
+            };
+            if u.refs.is_empty() {
+                println!(
+                    "    {}:{}  imported, no direct uses{how}",
+                    u.file, u.import_line
+                );
+                continue;
+            }
+            for (j, r) in u.refs.iter().take(SHOW_REFS).enumerate() {
+                let tail = if j == 0 { how.as_str() } else { "" };
+                println!("    {}:{}  {}{tail}", u.file, r.line, r.code);
+            }
+            if u.refs.len() > SHOW_REFS {
+                println!(
+                    "    {}  ...and {} more lines",
+                    u.file,
+                    u.refs.len() - SHOW_REFS
+                );
+            }
+        }
+    }
+}
+
+fn print_tests(r: &TestsReport) {
+    if r.targets.is_empty() {
+        println!("No changed files that Kernel tracks, so no tests to run.");
+        return;
+    }
+    println!(
+        "{} reach {}",
+        plural(r.tests.len(), "test file"),
+        r.targets.join(", ")
+    );
+    for t in &r.tests {
+        println!("    {t}");
+    }
+    if !r.helpers.is_empty() {
+        println!("  Test helpers that also reach it (not run on their own):");
+        for h in &r.helpers {
+            println!("    {h}");
+        }
+    }
+    match &r.command {
+        Some(cmd) => println!("\n  Run them:\n    {cmd}"),
+        None if r.tests.is_empty() => println!("  Nothing to run."),
+        None => {}
+    }
+    if let Some(script) = &r.test_script {
+        println!("  The project's own test script: {script}");
+    }
+    for n in &r.notes {
+        println!("  Note: {n}");
+    }
+}
+
+fn print_info(r: &InfoReport) {
+    let i = &r.info;
+    println!("{}", i.name.as_deref().unwrap_or("(no package name)"));
+    println!("  Root: {}", i.root);
+    println!(
+        "  {}, {}",
+        plural(i.source_files as usize, "source file"),
+        plural(i.test_files as usize, "test file")
+    );
+    println!("  Package manager: {}", i.package_manager);
+    println!(
+        "  Test runner: {}",
+        i.test_runner.as_deref().unwrap_or("unknown")
+    );
+    if !i.scripts.is_empty() {
+        println!("  Scripts ({} run <name>):", i.package_manager);
+        for (k, v) in &i.scripts {
+            println!("    {k:12} {v}");
+        }
+    }
+    if !r.top_packages.is_empty() {
+        let top: Vec<String> = r
+            .top_packages
+            .iter()
+            .map(|p| format!("{} ({})", p.name, p.files))
+            .collect();
+        println!("  Most used packages: {}", top.join(", "));
+    }
+    if r.unresolved > 0 {
+        println!(
+            "  {} Kernel could not follow (see kernel scan)",
+            plural(r.unresolved, "place")
+        );
     }
 }

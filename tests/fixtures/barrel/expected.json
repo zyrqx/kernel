@@ -1,14 +1,53 @@
 {
-  "description": "login() is re-exported through a barrel file (src/auth/index.ts). Impact must follow the re-export and ignore files that only mention the word.",
+  "description": "login() is re-exported through a barrel file (src/auth/index.ts). Impact must follow the re-export and ignore files that only mention the word. logout() lives in the same file: the file's impact includes its users, login's impact does not.",
   "impact": [
     {
       "target": "src/auth/login.ts#login",
-      "must_include": ["src/auth/index.ts", "src/api/routes.ts", "tests/login.test.ts"],
-      "must_exclude": ["src/ui/Header.tsx"]
+      "must_include": [
+        "src/auth/index.ts",
+        "src/api/routes.ts",
+        "tests/login.test.ts"
+      ],
+      "must_exclude": [
+        "src/ui/Header.tsx",
+        "src/api/logout.ts"
+      ]
+    },
+    {
+      "target": "src/auth/login.ts",
+      "must_include": [
+        "src/auth/index.ts",
+        "src/api/routes.ts",
+        "src/api/logout.ts",
+        "tests/login.test.ts"
+      ],
+      "must_exclude": [
+        "src/ui/Header.tsx"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "symbol": "src/auth/login.ts#login",
+      "at": [
+        "src/api/routes.ts:4",
+        "tests/login.test.ts:3"
+      ]
+    },
+    {
+      "symbol": "src/auth/login.ts#logout",
+      "at": [
+        "src/api/logout.ts:4"
+      ]
     }
   ],
   "tests_for": [
-    { "target": "src/auth/login.ts", "tests": ["tests/login.test.ts"] }
+    {
+      "target": "src/auth/login.ts",
+      "tests": [
+        "tests/login.test.ts"
+      ]
+    }
   ],
   "cycles": [],
   "unresolved": []

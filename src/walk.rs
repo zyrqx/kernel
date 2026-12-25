@@ -82,6 +82,14 @@ pub fn is_test_path(rel: &str) -> bool {
         || parts.iter().any(|dir| TEST_DIRS.contains(dir))
 }
 
+/// A file a test runner would pick up by name (`a.test.ts`, `__tests__/a.ts`),
+/// as opposed to a helper that merely lives in a `test/` folder.
+pub fn is_runnable_test(rel: &str) -> bool {
+    let mut parts = rel.split('/').collect::<Vec<_>>();
+    let file = parts.pop().unwrap_or_default();
+    file.contains(".test.") || file.contains(".spec.") || parts.contains(&"__tests__")
+}
+
 /// Every source file under `root`, sorted by path.
 pub fn walk(root: &Path) -> Result<Vec<SourceFile>> {
     ensure!(root.is_dir(), "not a directory: {}", root.display());

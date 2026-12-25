@@ -29,14 +29,14 @@ fn scan(fixture: &str, extra: &[&str]) -> (tempfile::TempDir, Output) {
 fn scan_json_reports_files_imports_and_index() {
     let (dir, out) = scan("barrel", &["--json"]);
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(report["total"], 5);
-    assert_eq!(report["typescript"], 5);
+    assert_eq!(report["total"], 6);
+    assert_eq!(report["typescript"], 6);
     assert_eq!(report["javascript"], 0);
     assert_eq!(report["tests"], 1);
-    assert_eq!(report["files"][0]["path"], "src/api/routes.ts");
+    assert_eq!(report["files"][0]["path"], "src/api/logout.ts");
     assert_eq!(report["files"][0]["language"], "typescript");
-    assert_eq!(report["imports"]["total"], 3);
-    assert_eq!(report["imports"]["project"], 3);
+    assert_eq!(report["imports"]["total"], 4);
+    assert_eq!(report["imports"]["project"], 4);
     assert_eq!(report["unresolved"], Value::Array(vec![]));
     assert!(dir.path().join("index.db").is_file());
 }
@@ -74,10 +74,24 @@ fn scan_of_missing_folder_fails_clearly() {
 }
 
 #[test]
-fn unbuilt_commands_say_so() {
-    for args in [&["find", "login"][..], &["tests"]] {
-        let out = kernel(args);
-        assert!(!out.status.success());
-        assert!(String::from_utf8_lossy(&out.stderr).contains("is not built yet"));
-    }
+fn find_text_output_shows_definition_and_uses() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("index.db");
+    let out = kernel(&[
+        "find",
+        "login",
+        "--root",
+        "tests/fixtures/rename",
+        "--index",
+        db.to_str().unwrap(),
+    ]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("login  defined at src/auth/login.ts:1"),
+        "{text}"
+    );
+    assert!(
+        text.contains("src/admin/users.ts:5  return signIn(email, pw);  (as signIn)"),
+        "{text}"
+    );
 }

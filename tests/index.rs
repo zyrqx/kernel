@@ -27,7 +27,7 @@ fn barrel_reexport_is_an_edge() {
     let (_dir, db) = fixture("barrel");
     assert_eq!(
         index::importers(&db, "src/auth/index.ts").unwrap(),
-        ["src/api/routes.ts"]
+        ["src/api/logout.ts", "src/api/routes.ts"]
     );
     assert_eq!(
         index::importers(&db, "src/auth/login.ts").unwrap(),

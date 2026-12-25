@@ -14,6 +14,7 @@ fn finds_every_source_file_in_barrel_fixture() {
     assert_eq!(
         got,
         [
+            "src/api/logout.ts",
             "src/api/routes.ts",
             "src/auth/index.ts",
             "src/auth/login.ts",

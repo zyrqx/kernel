@@ -12,7 +12,9 @@ oxc_ast = "0.164.0"
 oxc_ast_visit = "0.164.0"
 oxc_parser = "0.164.0"
 oxc_resolver = "11.25.1"
+oxc_semantic = "0.164.0"
 oxc_span = "0.164.0"
+oxc_syntax = "0.164.0"
 rayon = "1.12.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
