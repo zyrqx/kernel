@@ -1,151 +1,107 @@
-# Kernel
+<p align="center">
+  <img src="assets/mark.svg" alt="Kernel logo" width="130">
+</p>
 
-Understand your codebase before you change it.
+<h1 align="center"><i>Kernel ⚡</i></h1>
 
-Kernel scans a JavaScript/TypeScript project, builds a map of how its files and
-functions connect, and answers questions like **"what breaks if I change
-this?"**: for you in the terminal, and for AI coding agents over MCP. The core
-is static analysis in Rust, so it is fast and needs no API key.
-
-> **Status: early.** Every command below works, on the command line and over
-> MCP. See the [roadmap](#roadmap).
-
-## Try it
-
-```bash
-cargo run -- scan                          # scan the current folder
-cargo run -- scan --root path/to/project   # scan another project
-cargo run -- scan --json                   # machine-readable output
-cargo run -- scan --index /tmp/k.db        # keep the index somewhere else
-
-cargo run -- impact src/auth/login.ts      # what depends on this file?
-cargo run -- impact                        # what do my uncommitted changes affect?
-cargo run -- impact --base main            # ...including commits on this branch
-cargo run -- impact src/auth/login.ts#login  # only what uses this one function
-
-cargo run -- find login                    # where it's defined and every use
-cargo run -- tests                         # tests my changes reach, and how to run them
-cargo run -- info                          # package manager, scripts, test runner
-cargo run -- --help                        # all commands
-```
+<p align="center"><i>Understand Your Codebase | Know What Breaks Before You Change It</i></p>
 
 ```
-$ kernel --root tests/fixtures/rename find login
+Give a Star & Fork to this project ... Happy coding!
+```
+
+<p align="center"><i>Kernel is a fast codebase-understanding tool for JavaScript and TypeScript, built in Rust. It maps how every file and function connects, then answers "what breaks if I change this?" in milliseconds, for you in the terminal and for AI coding agents over MCP. No API key, no cloud: just static analysis.</i></p>
+
+## *Key Features :*
+
+| Feature | What it does |
+|---|---|
+| **Change Impact** | Every file a change affects, nearest first, with the exact import line that links it |
+| **Symbol Impact** | Impact of one function (`file#name`), not the whole file |
+| **Find References** | Where a symbol is defined and every line that uses it, even when renamed |
+| **Smart Test Selection** | Only the tests a change reaches, plus the command to run them |
+| **Git Diff Mode** | Impact of your uncommitted changes, or of a whole branch vs `main` |
+| **Hidden Links** | Files that often change together in git history but share no import |
+| **MCP Server** | The same answers for Claude Code, Cursor and other AI agents |
+| **Always Fresh** | Rescans automatically when code changes, so answers include unsaved work |
+
+## *Why Kernel :*
+
+| Situation | grep | Kernel |
+|---|---|---|
+| Function imported under another name (`login as signIn`) | Misses it | Finds it |
+| Two different functions with the same name | Mixes them up | Keeps them apart |
+| Re-exported through a barrel file (`index.ts`) | Loses the trail | Follows it |
+| Files two or more imports away | Can't see them | Lists them with the path |
+| Which tests to run | Guesswork | Exact list and command |
+| Import paths built at runtime | Silent | Reported, never hidden |
+
+## *Quick Start :*
+
+| Command | What it does |
+|---|---|
+| `kernel scan` | Index the project: parse every file, resolve imports |
+| `kernel impact src/auth/login.ts` | What depends on this file |
+| `kernel impact src/auth/login.ts#login` | What uses this one function |
+| `kernel impact` | What your uncommitted changes affect |
+| `kernel impact --base main` | What your whole branch affects |
+| `kernel find login` | Where `login` is defined and every place it's used |
+| `kernel tests` | Tests your changes reach, and how to run them |
+| `kernel info` | Package manager, scripts, test runner |
+| `kernel mcp` | Start the MCP server for AI agents |
+
+| Option | Works with | What it does |
+|---|---|---|
+| `--root <dir>` | every command | Project folder (default: current folder) |
+| `--json` | every command | Machine-readable output |
+| `--index <file>` | every command | Keep the index somewhere other than `.kernel/` |
+| `--limit <n>` | `impact` | Show at most n files (0 = all) |
+| `--depth <n>` | `impact` | Stop after n import steps |
+
+## *Example :*
+
+```
+$ kernel find login
 login  defined at src/auth/login.ts:1
     export function login(email: string, password: string): boolean {
   Used in 1 file (1 place):
     src/admin/users.ts:5  return signIn(email, pw);  (as signIn)
 ```
 
-grep for `login` would miss this use (it's renamed `signIn`) and would wrongly
-list `src/legacy/session.ts`, which has a different `login` of its own.
+## *Use with AI Agents :*
 
-```
-$ kernel --root tests/fixtures/barrel impact src/auth/login.ts#login
-Impact of src/auth/login.ts#login
-  3 files affected (1 test among them)
-
-  1 step away
-    src/auth/index.ts:1    re-exports './login'
-    tests/login.test.ts:3  imports '../src/auth/login'  [test]
-
-  2 steps away
-    src/api/routes.ts:4    imports '../auth'  via src/auth/index.ts
-
-  Tests to run (1)
-    tests/login.test.ts
-```
-
-`src/api/logout.ts` imports the same barrel but only uses `logout`, so it is
-left out. Ask about the whole file and it's included.
-
-## Commands
-
-| Command | What it does | Status |
-|---|---|---|
-| `kernel scan` | Parse every file, resolve imports, save the graph | Works |
-| `kernel impact [files]` | Files affected by a change, nearest first, with tests to run; your git changes if no files | Works |
-| `kernel impact file#name` | The same for one exported symbol: only files that use it | Works |
-| `kernel find <name>` | Where a symbol is defined, re-exported and used, renamed or not | Works |
-| `kernel tests [files]` | Tests a change reaches, and the command that runs just those | Works |
-| `kernel info` | Package manager, scripts, test runner, most used packages | Works |
-| `kernel mcp` | Serve the same answers to AI agents over MCP (stdio) | Works |
-
-`--root <dir>`, `--json` and `--index <file>` work with every command.
-
-## Use it from an AI agent
-
-Install the binary, then point your agent at `kernel mcp`:
-
-```bash
-cargo install --path .
-
-# Claude Code, for one project
-claude mcp add kernel -- kernel mcp --root /path/to/project
-```
-
-For Cursor and other clients, add it to the MCP config (`.cursor/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "kernel": { "command": "kernel", "args": ["mcp", "--root", "/path/to/project"] }
-  }
-}
-```
-
-The agent gets these tools. Each checks the index and rescans first if the
-code changed, so answers include edits made a moment ago.
-
-| Tool | Answers |
+| Client | Setup |
 |---|---|
-| `kernel_impact` | What depends on these files or this `file#symbol`, nearest first, with the tests to run. No targets means the uncommitted git changes |
-| `kernel_find` | Where a symbol is defined, re-exported and used, renamed or not |
-| `kernel_tests` | The tests a change reaches, and the command that runs just those |
-| `kernel_co_changes` | Files git history shows changing with this one, linked by an import or not |
-| `kernel_info` | Package manager, scripts, test runner, most used packages |
+| **Claude Code** | `claude mcp add kernel -- kernel mcp --root /path/to/project` |
+| **Cursor** | Add to `.cursor/mcp.json`: `{"mcpServers": {"kernel": {"command": "kernel", "args": ["mcp", "--root", "/path/to/project"]}}}` |
+
+| Tool | What the agent gets |
+|---|---|
+| `kernel_impact` | Files and tests affected by a change, a symbol, or the git diff |
+| `kernel_find` | Definition, re-exports and every use of a symbol |
+| `kernel_tests` | Tests to run and the exact command |
+| `kernel_co_changes` | Files that usually change together with this one |
+| `kernel_info` | Package manager, scripts, test runner, top packages |
 | `kernel_scan` | Rebuild the index (rarely needed) |
 
-Answers are compact JSON, capped at 30 files by default (`limit` to change it);
-the full counts are always included.
+## *How It Works :*
 
-## How it works
+| Step | What happens | Built with |
+|---|---|---|
+| 1. Walk | Find every source file in parallel, respecting `.gitignore` | `ignore` |
+| 2. Parse | Turn each file into a syntax tree | `oxc_parser` |
+| 3. Resolve | Follow imports to real files, including tsconfig aliases | `oxc_resolver` |
+| 4. Link | Connect every name to its declaration, through renames and re-exports | `oxc_semantic` |
+| 5. History | Learn which files change together from the last 1000 commits | `git log` |
+| 6. Save | Store the graph and answer every question from it | SQLite |
 
-1. **Walk** every source file in parallel, respecting `.gitignore` (`ignore`)
-2. **Parse** each file into a syntax tree (`oxc_parser`)
-3. **Resolve** imports to real files, including tsconfig aliases (`oxc_resolver`)
-4. **Link** each name to its declaration, following renames and re-exports (`oxc_semantic`)
-5. **Mine git history** for files that change together, so `impact` can warn
-   about links no import shows (`git log`, last 1000 commits)
-6. **Save** the graph to `.kernel/index.db` (SQLite) and answer every question from it
+## *Tech Stack :*
 
-Every question first checks that the index matches the code and rescans if
-files were added, removed or edited, or new commits arrived, so answers
-include uncommitted work.
-
-Kernel works from imports and names, not types. A call through an object,
-like `auth.login()` where `auth` was passed in, isn't linked yet; a later
-version will ask a TypeScript type checker (`tsgo`) about those, only for the
-few files the graph points to.
-
-## Roadmap
-
-- [x] **Phase 0**: CLI skeleton, file walking, fixture repos, CI
-- [x] **Phase 1**: parse, resolve imports, save the graph to SQLite
-- [x] **Phase 2**: `kernel impact <file>`, git diff, `--json`
-- [x] **Phase 3**: symbol linking, `find`, `tests`, co-changes
-- [x] **Phase 4**: `kernel mcp` for Claude Code, Cursor and other agents
-- [ ] **Later**: file watcher, `tsgo` tier, GitHub Action, optional AI explanations
-
-## Development
-
-```bash
-cargo test                              # unit, CLI, fixture and MCP tests
-cargo clippy --all-targets -- -D warnings
-cargo fmt
-```
-
-`tests/fixtures/` holds tiny projects with known right answers: barrel files,
-renamed imports, import cycles and dynamic imports. Each has an
-`expected.json` that later phases are tested against. See
-[`tests/fixtures/README.md`](tests/fixtures/README.md).
+| Part | Technology |
+|---|---|
+| Language | Rust |
+| Parser | oxc |
+| Database | SQLite (`rusqlite`) |
+| CLI | clap |
+| Parallelism | rayon |
+| AI integration | Model Context Protocol (stdio) |
